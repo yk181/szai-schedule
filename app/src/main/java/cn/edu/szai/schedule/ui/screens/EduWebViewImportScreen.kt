@@ -84,6 +84,7 @@ import cn.edu.szai.schedule.parser.WebViewExtractorJs
 import cn.edu.szai.schedule.ui.components.AppleInsetGroupedSection
 import cn.edu.szai.schedule.ui.components.AppleSettingsRow
 import cn.edu.szai.schedule.ui.components.AppleSheetHeader
+import cn.edu.szai.schedule.ui.components.AppleSheetShape
 import cn.edu.szai.schedule.ui.theme.AppleTheme
 import com.google.gson.JsonParser
 
@@ -561,6 +562,7 @@ fun EduWebViewImportScreen(
         ModalBottomSheet(
             onDismissRequest = { showQuickPortals = false },
             sheetState = sheetState,
+            shape = AppleSheetShape,
             containerColor = colors.background,
             dragHandle = null
         ) {

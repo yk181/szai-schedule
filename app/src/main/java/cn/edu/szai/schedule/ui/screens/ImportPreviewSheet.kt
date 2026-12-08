@@ -24,8 +24,6 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -46,9 +44,12 @@ import cn.edu.szai.schedule.model.ImportMode
 import cn.edu.szai.schedule.model.ParseResult
 import cn.edu.szai.schedule.model.ScheduleDateUtils
 import cn.edu.szai.schedule.parser.WeekParser
+import cn.edu.szai.schedule.ui.components.AppleGroupedTextFieldRow
+import cn.edu.szai.schedule.ui.components.AppleInsetGroupedSection
 import cn.edu.szai.schedule.ui.components.ApplePillButton
 import cn.edu.szai.schedule.ui.components.AppleSegmentedControl
 import cn.edu.szai.schedule.ui.components.AppleSheetHeader
+import cn.edu.szai.schedule.ui.components.AppleSheetShape
 import cn.edu.szai.schedule.ui.theme.AppleTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -76,6 +77,7 @@ fun ImportPreviewSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        shape = AppleSheetShape,
         containerColor = colors.background,
         dragHandle = null
     ) {
@@ -156,20 +158,15 @@ fun ImportPreviewSheet(
                 )
 
                 if (importMode == ImportMode.CREATE_NEW) {
-                    OutlinedTextField(
-                        value = newScheduleName,
-                        onValueChange = { newScheduleName = it },
-                        singleLine = true,
-                        label = { Text("新课表名称") },
-                        shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = colors.secondaryBackground,
-                            unfocusedContainerColor = colors.secondaryBackground,
-                            focusedBorderColor = colors.systemBlue,
-                            unfocusedBorderColor = colors.separator
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    AppleInsetGroupedSection {
+                        AppleGroupedTextFieldRow(
+                            value = newScheduleName,
+                            onValueChange = { newScheduleName = it },
+                            label = "课表名称",
+                            placeholder = "如：苏州农职院 · 新学期",
+                            showDivider = false
+                        )
+                    }
                 }
             }
 

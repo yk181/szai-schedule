@@ -1,11 +1,11 @@
 {
-    "versionCode":  6,
-    "versionName":  "1.1.1",
-    "title":  "发现新版本 v1.1.1",
-    "releaseNotes":  "1. 底部导航栏改为纯不透明全宽贴底样式，左右完全占满，不再遮挡下方课程与设置项\n2. 精调「第X周」顶栏字号并修复左侧月份轻微裁切，优化课程卡片排版让课名显示更完整\n3. 全面缩小并统一「设置」「教务导入」「今日视图」及各弹窗的标题、图标、开关与行间距比例",
-    "apkUrl":  "https://github.com/yk181/szai-schedule/releases/download/v1.1.1/szai-schedule-v1.1.1.apk",
-    "sha256":  "c06dc8098a22ad87869629a96a1e59d584881822040f03e7917ba8f1394848dd",
-    "fileSizeBytes":  2036271,
+    "versionCode":  7,
+    "versionName":  "1.2.0",
+    "title":  "发现新版本 v1.2.0",
+    "releaseNotes":  "1. 全新升级至 iOS 26/27 液态玻璃设计语言：全部输入框改为纯 iOS 分组无框表单与胶囊搜索栏，彻底去除安卓 Material 观感\n2. 设置与教务导入页新增 iOS 滚动折叠居中吸顶导航栏，所有底部弹窗新增顶部抓手条、24dp 大圆角与圆形关闭键，确认框改用纯苹果细线弹窗\n3. 今日视图升级为 iOS 27 健康/日历风通透摘要卡（带呼吸状态点与今日进度条）及锁屏风大数字倒数日\n4. 周课表新增「午休 / 晚间」轻盈微缩分隔带与课程卡按压弹簧微缩手感，保留纯不透明全宽贴底导航栏",
+    "apkUrl":  "https://github.com/yk181/szai-schedule/releases/download/v1.2.0/szai-schedule-v1.2.0.apk",
+    "sha256":  "45760ee7a5f197bb5d66cf18b05fbf3db7a1f014de9cc8ec09112d92c531edd7",
+    "fileSizeBytes":  2000607,
     "publishedAt":  "2026-12-09",
     "forceUpdate":  false
 }

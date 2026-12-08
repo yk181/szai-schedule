@@ -28,12 +28,9 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -60,10 +57,13 @@ import cn.edu.szai.schedule.model.CountdownEvent
 import cn.edu.szai.schedule.model.Course
 import cn.edu.szai.schedule.model.ScheduleDateUtils
 import cn.edu.szai.schedule.parser.WeekParser
+import cn.edu.szai.schedule.ui.components.AppleGroupedTextFieldRow
 import cn.edu.szai.schedule.ui.components.AppleInsetGroupedSection
 import cn.edu.szai.schedule.ui.components.ApplePillButton
+import cn.edu.szai.schedule.ui.components.AppleSearchField
 import cn.edu.szai.schedule.ui.components.AppleSettingsRow
 import cn.edu.szai.schedule.ui.components.AppleSheetHeader
+import cn.edu.szai.schedule.ui.components.AppleSheetShape
 import cn.edu.szai.schedule.ui.theme.AppleTheme
 import java.util.Calendar
 import java.util.Locale
@@ -83,6 +83,7 @@ fun ConflictCoursesSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        shape = AppleSheetShape,
         containerColor = colors.background,
         dragHandle = null
     ) {
@@ -188,6 +189,7 @@ fun CountdownEditSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        shape = AppleSheetShape,
         containerColor = colors.background,
         dragHandle = null
     ) {
@@ -222,56 +224,27 @@ fun CountdownEditSheet(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 AppleInsetGroupedSection {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        OutlinedTextField(
-                            value = title,
-                            onValueChange = { title = it },
-                            singleLine = true,
-                            label = { Text("名称 *") },
-                            placeholder = { Text("如：期末考试 / 英语四级 / 技能鉴定") },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = colors.background.copy(alpha = 0.5f),
-                                unfocusedContainerColor = colors.background.copy(alpha = 0.45f),
-                                focusedBorderColor = colors.systemBlue,
-                                unfocusedBorderColor = Color.Transparent
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedTextField(
-                            value = location,
-                            onValueChange = { location = it },
-                            singleLine = true,
-                            label = { Text("地点 / 考场号") },
-                            placeholder = { Text("可选，如：西园A302 · 18号座") },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = colors.background.copy(alpha = 0.5f),
-                                unfocusedContainerColor = colors.background.copy(alpha = 0.45f),
-                                focusedBorderColor = colors.systemBlue,
-                                unfocusedBorderColor = Color.Transparent
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedTextField(
-                            value = note,
-                            onValueChange = { note = it },
-                            singleLine = true,
-                            label = { Text("备忘") },
-                            placeholder = { Text("可选，如：带校园卡和准考证") },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = colors.background.copy(alpha = 0.5f),
-                                unfocusedContainerColor = colors.background.copy(alpha = 0.45f),
-                                focusedBorderColor = colors.systemBlue,
-                                unfocusedBorderColor = Color.Transparent
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
+                    AppleGroupedTextFieldRow(
+                        value = title,
+                        onValueChange = { title = it },
+                        label = "事件名称",
+                        placeholder = "必填，如：期末考试 / 英语四级",
+                        showDivider = true
+                    )
+                    AppleGroupedTextFieldRow(
+                        value = location,
+                        onValueChange = { location = it },
+                        label = "地点考场",
+                        placeholder = "选填，如：西园A302 · 18号座",
+                        showDivider = true
+                    )
+                    AppleGroupedTextFieldRow(
+                        value = note,
+                        onValueChange = { note = it },
+                        label = "备忘说明",
+                        placeholder = "选填，如：带校园卡和准考证",
+                        showDivider = false
+                    )
                 }
 
                 AppleInsetGroupedSection {
@@ -389,6 +362,7 @@ fun CourseSearchSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        shape = AppleSheetShape,
         containerColor = colors.background,
         dragHandle = null
     ) {
@@ -402,22 +376,11 @@ fun CourseSearchSheet(
                 cancelText = "关闭",
                 onCancel = onDismiss
             )
-            OutlinedTextField(
+            AppleSearchField(
                 value = query,
                 onValueChange = { query = it },
-                singleLine = true,
-                leadingIcon = { Icon(Icons.Rounded.Search, null, tint = colors.secondaryLabel) },
-                placeholder = { Text("输入课程名、教师或教室关键词...") },
-                shape = RoundedCornerShape(14.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = colors.secondaryBackground,
-                    unfocusedContainerColor = colors.secondaryBackground,
-                    focusedBorderColor = colors.systemBlue,
-                    unfocusedBorderColor = colors.separator
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                placeholder = "搜索课程名、教师、教室或星期",
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
             )
 
             LazyColumn(
@@ -508,6 +471,7 @@ fun WallpaperCustomizeSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        shape = AppleSheetShape,
         containerColor = colors.background,
         dragHandle = null
     ) {

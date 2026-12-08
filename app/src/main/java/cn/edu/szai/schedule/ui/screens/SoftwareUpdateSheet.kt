@@ -33,8 +33,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -54,9 +52,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.edu.szai.schedule.BuildConfig
 import cn.edu.szai.schedule.R
+import cn.edu.szai.schedule.ui.components.AppleGroupedTextFieldRow
 import cn.edu.szai.schedule.ui.components.AppleInsetGroupedSection
 import cn.edu.szai.schedule.ui.components.ApplePillButton
 import cn.edu.szai.schedule.ui.components.AppleSheetHeader
+import cn.edu.szai.schedule.ui.components.AppleSheetShape
 import cn.edu.szai.schedule.ui.components.AppleSwitch
 import cn.edu.szai.schedule.ui.theme.AppleTheme
 import cn.edu.szai.schedule.viewmodel.UpdateDownloadState
@@ -90,6 +90,7 @@ fun SoftwareUpdateSheet(
             if (available?.forceUpdate != true) onDismiss()
         },
         sheetState = sheetState,
+        shape = AppleSheetShape,
         containerColor = colors.background,
         dragHandle = null
     ) {
@@ -435,26 +436,20 @@ fun SoftwareUpdateSheet(
 
                         HorizontalDivider(thickness = 0.5.dp, color = colors.separator)
 
-                        Text(
-                            text = "更新源地址",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = colors.secondaryLabel
-                        )
-                        OutlinedTextField(
-                            value = feedInput,
-                            onValueChange = { feedInput = it },
-                            singleLine = true,
-                            placeholder = { Text("http://192.168.1.157:8765/update.json 或 github:用户/仓库") },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = colors.background.copy(alpha = 0.5f),
-                                unfocusedContainerColor = colors.background.copy(alpha = 0.45f),
-                                focusedBorderColor = colors.systemBlue,
-                                unfocusedBorderColor = colors.separator
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(colors.background.copy(alpha = 0.65f))
+                        ) {
+                            AppleGroupedTextFieldRow(
+                                value = feedInput,
+                                onValueChange = { feedInput = it },
+                                label = "更新源",
+                                placeholder = "github:用户/仓库 或 update.json 链接",
+                                showDivider = false
+                            )
+                        }
 
                         // Quick Preset Fill Chips
                         FlowRow(

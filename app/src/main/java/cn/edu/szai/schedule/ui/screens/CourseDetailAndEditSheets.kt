@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarToday
@@ -27,15 +28,12 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.LocationOn
-import androidx.compose.material.icons.rounded.Notes
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -57,9 +55,11 @@ import cn.edu.szai.schedule.model.Course
 import cn.edu.szai.schedule.model.PeriodTime
 import cn.edu.szai.schedule.model.ScheduleDateUtils
 import cn.edu.szai.schedule.parser.WeekParser
+import cn.edu.szai.schedule.ui.components.AppleGroupedTextFieldRow
 import cn.edu.szai.schedule.ui.components.AppleInsetGroupedSection
 import cn.edu.szai.schedule.ui.components.ApplePillButton
 import cn.edu.szai.schedule.ui.components.AppleSheetHeader
+import cn.edu.szai.schedule.ui.components.AppleSheetShape
 import cn.edu.szai.schedule.ui.theme.AppleTheme
 import java.util.UUID
 
@@ -83,6 +83,7 @@ fun CourseDetailSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        shape = AppleSheetShape,
         containerColor = colors.background,
         dragHandle = null
     ) {
@@ -174,7 +175,7 @@ fun CourseDetailSheet(
                     )
                     if (course.note.isNotBlank()) {
                         DetailInfoRow(
-                            icon = Icons.Rounded.Notes,
+                            icon = Icons.AutoMirrored.Rounded.Notes,
                             iconColor = colors.systemTeal,
                             label = "备注",
                             value = course.note,
@@ -321,6 +322,7 @@ fun CourseEditSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        shape = AppleSheetShape,
         containerColor = colors.background,
         dragHandle = null
     ) {
@@ -345,41 +347,36 @@ fun CourseEditSheet(
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // 1. Basic Info Fields
+                // 1. Pure iOS Grouped Borderless Form Fields (Zero Material Outlines)
                 AppleInsetGroupedSection(header = "基本信息") {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        AppleTextInput(
-                            value = name,
-                            onValueChange = { name = it },
-                            label = "课程名称 *",
-                            placeholder = "如：现代园艺设施与环境调控"
-                        )
-                        AppleTextInput(
-                            value = location,
-                            onValueChange = { location = it },
-                            label = "上课地点",
-                            placeholder = "如：西园教学楼 A302"
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            AppleTextInput(
-                                value = teacher,
-                                onValueChange = { teacher = it },
-                                label = "任课教师",
-                                placeholder = "教师姓名",
-                                modifier = Modifier.weight(1f)
-                            )
-                            AppleTextInput(
-                                value = note,
-                                onValueChange = { note = it },
-                                label = "备注",
-                                placeholder = "可选",
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
+                    AppleGroupedTextFieldRow(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = "课程名称",
+                        placeholder = "必填，如：现代园艺设施",
+                        showDivider = true
+                    )
+                    AppleGroupedTextFieldRow(
+                        value = location,
+                        onValueChange = { location = it },
+                        label = "上课地点",
+                        placeholder = "如：西园教学楼 A302",
+                        showDivider = true
+                    )
+                    AppleGroupedTextFieldRow(
+                        value = teacher,
+                        onValueChange = { teacher = it },
+                        label = "任课教师",
+                        placeholder = "教师姓名",
+                        showDivider = true
+                    )
+                    AppleGroupedTextFieldRow(
+                        value = note,
+                        onValueChange = { note = it },
+                        label = "课程备注",
+                        placeholder = "选填，如实验器材或签到要求",
+                        showDivider = false
+                    )
                 }
 
                 // 2. Weekday & Sections
@@ -559,32 +556,6 @@ fun CourseEditSheet(
             }
         }
     }
-}
-
-@Composable
-private fun AppleTextInput(
-    value: String,
-    onValueChange: (String) -> Unit,
-    label: String,
-    placeholder: String,
-    modifier: Modifier = Modifier
-) {
-    val colors = AppleTheme.colors
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        singleLine = true,
-        label = { Text(label, fontSize = 13.sp) },
-        placeholder = { Text(placeholder, fontSize = 14.sp, color = colors.tertiaryLabel) },
-        shape = RoundedCornerShape(12.dp),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = colors.background.copy(alpha = 0.5f),
-            unfocusedContainerColor = colors.background.copy(alpha = 0.45f),
-            focusedBorderColor = colors.systemBlue,
-            unfocusedBorderColor = Color.Transparent
-        ),
-        modifier = modifier.fillMaxWidth()
-    )
 }
 
 @Composable

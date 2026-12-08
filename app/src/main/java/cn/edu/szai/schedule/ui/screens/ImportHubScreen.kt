@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -29,16 +30,14 @@ import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.School
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,10 +56,13 @@ import androidx.compose.ui.unit.sp
 import cn.edu.szai.schedule.R
 import cn.edu.szai.schedule.model.DefaultSzaiData
 import cn.edu.szai.schedule.model.PortalPreset
+import cn.edu.szai.schedule.ui.components.AppleCollapsingTopBar
+import cn.edu.szai.schedule.ui.components.AppleGroupedTextFieldRow
 import cn.edu.szai.schedule.ui.components.AppleInsetGroupedSection
 import cn.edu.szai.schedule.ui.components.ApplePillButton
 import cn.edu.szai.schedule.ui.components.AppleSettingsRow
 import cn.edu.szai.schedule.ui.components.AppleSheetHeader
+import cn.edu.szai.schedule.ui.components.AppleSheetShape
 import cn.edu.szai.schedule.ui.theme.AppleTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -80,15 +82,24 @@ fun ImportHubScreen(
         mutableStateOf(customPortalUrl.ifBlank { "https://ehall.szai.edu.cn" })
     }
     var pasteInput by remember { mutableStateOf("") }
+    val listState = rememberLazyListState()
+    val showCollapsedBar by remember {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 70 }
+    }
 
-    LazyColumn(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.background)
-            .statusBarsPadding(),
-        contentPadding = PaddingValues(start = 15.dp, end = 15.dp, top = 14.dp, bottom = 22.dp),
-        verticalArrangement = Arrangement.spacedBy(15.dp)
     ) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding(),
+            contentPadding = PaddingValues(start = 15.dp, end = 15.dp, top = 14.dp, bottom = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(15.dp)
+        ) {
         // Refined iOS Navigation Title
         item {
             Column {
@@ -108,96 +119,77 @@ fun ImportHubScreen(
             }
         }
 
-        // Apple-style Hero Card with 3-step visual flow
+        // Refined iOS 27 Liquid Glass Hero Card
         item {
-            Box(
+            val rimBrush = if (colors.isDark) {
+                Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.04f)))
+            } else {
+                Brush.verticalGradient(listOf(Color.White, colors.separator.copy(alpha = 0.5f)))
+            }
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(18.dp))
-                    .background(
-                        Brush.linearGradient(
-                            colors = if (colors.isDark) {
-                                listOf(Color(0xFF1A2A44), Color(0xFF172C26))
-                            } else {
-                                listOf(Color(0xFF007AFF), Color(0xFF28B463))
-                            }
-                        )
-                    )
+                    .background(colors.secondaryBackground)
+                    .border(0.75.dp, rimBrush, RoundedCornerShape(18.dp))
                     .padding(15.dp)
             ) {
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(Color.White)
-                                .padding(1.5.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.ic_szai_emblem),
-                                contentDescription = "苏州农业职业技术学院校徽",
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .clip(CircleShape)
-                            )
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        Column {
-                            Text(
-                                text = "智能双引擎教务抓取",
-                                fontSize = 15.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                            Text(
-                                text = "适配金智融合门户 (Ehall) · 正方 · 强智 · 树维",
-                                fontSize = 11.sp,
-                                color = Color.White.copy(alpha = 0.85f)
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.height(12.dp))
-
-                    StepLine("1", "点击下方「融合服务门户」或「教务系统」入口")
-                    Spacer(Modifier.height(5.dp))
-                    StepLine("2", "在内置浏览器输入学号密码登录，打开「我的课表」")
-                    Spacer(Modifier.height(5.dp))
-                    StepLine("3", "自动捕获或点底部「抓取当前页课表」一键导入")
-
-                    Spacer(Modifier.height(13.dp))
-
-                    Row(
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(11.dp))
+                            .size(40.dp)
+                            .clip(CircleShape)
                             .background(Color.White)
-                            .clickable {
-                                val first = DefaultSzaiData.szaiPortals.first()
-                                onOpenWebPortal(first.url, first.title)
-                            }
-                            .padding(vertical = 10.dp, horizontal = 14.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
+                            .border(0.5.dp, colors.separator.copy(alpha = 0.35f), CircleShape)
+                            .padding(1.5.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Public,
-                            contentDescription = null,
-                            tint = Color(0xFF007AFF),
-                            modifier = Modifier.size(17.dp)
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_szai_emblem),
+                            contentDescription = "苏州农业职业技术学院校徽",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(CircleShape)
                         )
-                        Spacer(Modifier.width(6.dp))
+                    }
+                    Spacer(Modifier.width(11.dp))
+                    Column {
                         Text(
-                            text = "立即打开苏农融合门户导入",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF007AFF)
+                            text = "智能双引擎教务抓取",
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.label
+                        )
+                        Text(
+                            text = "适配金智融合门户 (Ehall) · 正方 · 强智 · 树维",
+                            fontSize = 11.sp,
+                            color = colors.secondaryLabel
                         )
                     }
                 }
+
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider(thickness = 0.5.dp, color = colors.separator)
+                Spacer(Modifier.height(10.dp))
+
+                StepLine("1", "点击下方「融合服务门户」或「教务系统」入口")
+                Spacer(Modifier.height(6.dp))
+                StepLine("2", "在内置浏览器输入学号密码登录，打开「我的课表」")
+                Spacer(Modifier.height(6.dp))
+                StepLine("3", "自动捕获或点底部「抓取当前页课表」一键导入")
+
+                Spacer(Modifier.height(14.dp))
+
+                ApplePillButton(
+                    text = "立即打开苏农融合门户导入",
+                    icon = Icons.Rounded.Public,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        val first = DefaultSzaiData.szaiPortals.first()
+                        onOpenWebPortal(first.url, first.title)
+                    }
+                )
             }
         }
 
@@ -207,7 +199,7 @@ fun ImportHubScreen(
                 header = "苏州农业职业技术学院 · 官方入口",
                 footer = "提示：若在校外无法直接访问教务内网，请优先尝试「校外 WebVPN 入口」或连接校园网 Wi-Fi 后导入。"
             ) {
-                DefaultSzaiData.szaiPortals.forEachIndexed { idx, preset ->
+                DefaultSzaiData.szaiPortals.forEach { preset ->
                     PortalPresetRow(
                         preset = preset,
                         showDivider = true,
@@ -281,14 +273,23 @@ fun ImportHubScreen(
                 )
             }
         }
+        }
+
+        // Authentic iOS 26/27 Collapsing Inline Top Bar
+        AppleCollapsingTopBar(
+            title = "教务导入",
+            visible = showCollapsedBar,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
     }
 
-    // Custom Portal URL Sheet
+    // Custom Portal URL Sheet (Pure iOS Grouped Form)
     if (showCustomUrlSheet) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
             onDismissRequest = { showCustomUrlSheet = false },
             sheetState = sheetState,
+            shape = AppleSheetShape,
             containerColor = colors.background,
             dragHandle = null
         ) {
@@ -309,28 +310,21 @@ fun ImportHubScreen(
                         onOpenWebPortal(normalized, "自定义教务入口")
                     }
                 )
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = "请输入苏州农职院教务系统或融合门户网址（支持 http:// 或 https://）：",
-                        fontSize = 13.sp,
-                        color = colors.secondaryLabel
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = customUrlInput,
-                        onValueChange = { customUrlInput = it },
-                        singleLine = true,
-                        placeholder = { Text("例如：https://ehall.szai.edu.cn") },
-                        shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = colors.secondaryBackground,
-                            unfocusedContainerColor = colors.secondaryBackground,
-                            focusedBorderColor = colors.systemBlue,
-                            unfocusedBorderColor = colors.separator
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(Modifier.height(14.dp))
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    AppleInsetGroupedSection(
+                        header = "教务或门户地址",
+                        footer = "支持输入苏州农职院特定教务网址或端口号（http:// 或 https://）。"
+                    ) {
+                        AppleGroupedTextFieldRow(
+                            value = customUrlInput,
+                            onValueChange = { customUrlInput = it },
+                            placeholder = "例如：https://ehall.szai.edu.cn",
+                            showDivider = false
+                        )
+                    }
                     ApplePillButton(
                         text = "在内置浏览器中打开",
                         icon = Icons.Rounded.Language,
@@ -347,12 +341,13 @@ fun ImportHubScreen(
         }
     }
 
-    // Paste HTML/JSON/CSV Sheet
+    // Paste HTML/JSON/CSV Sheet (Pure iOS Grouped Form)
     if (showPasteSheet) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
             onDismissRequest = { showPasteSheet = false },
             sheetState = sheetState,
+            shape = AppleSheetShape,
             containerColor = colors.background,
             dragHandle = null
         ) {
@@ -372,30 +367,24 @@ fun ImportHubScreen(
                         onParsePastedText(content)
                     }
                 )
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = "支持粘贴金智 Ehall JSON、正方教务 JSON、教务网页 HTML 源码、或 CSV 表格文本（格式：课程名,星期,开始节,结束节,教师,地点,周次）。",
-                        fontSize = 12.5.sp,
-                        color = colors.secondaryLabel,
-                        lineHeight = 18.sp
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = pasteInput,
-                        onValueChange = { pasteInput = it },
-                        minLines = 6,
-                        maxLines = 10,
-                        placeholder = { Text("在此粘贴课表 JSON / HTML / CSV 内容...") },
-                        shape = RoundedCornerShape(14.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = colors.secondaryBackground,
-                            unfocusedContainerColor = colors.secondaryBackground,
-                            focusedBorderColor = colors.systemBlue,
-                            unfocusedBorderColor = colors.separator
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(Modifier.height(14.dp))
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    AppleInsetGroupedSection(
+                        header = "课表数据内容",
+                        footer = "支持粘贴金智 Ehall JSON、正方教务 JSON、教务网页 HTML 源码、或 CSV 文本（格式：课程名,星期,开始节,结束节,教师,地点,周次）。"
+                    ) {
+                        AppleGroupedTextFieldRow(
+                            value = pasteInput,
+                            onValueChange = { pasteInput = it },
+                            placeholder = "在此粘贴课表 JSON / HTML / CSV 内容...",
+                            singleLine = false,
+                            minLines = 6,
+                            maxLines = 10,
+                            showDivider = false
+                        )
+                    }
                     ApplePillButton(
                         text = "开始智能解析",
                         modifier = Modifier.fillMaxWidth(),
@@ -414,27 +403,28 @@ fun ImportHubScreen(
 
 @Composable
 private fun StepLine(num: String, text: String) {
+    val colors = AppleTheme.colors
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             modifier = Modifier
-                .size(17.dp)
+                .size(18.dp)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.24f)),
+                .background(colors.systemBlue.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = num,
-                fontSize = 10.sp,
+                fontSize = 10.5.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color.White
+                color = colors.systemBlue
             )
         }
-        Spacer(Modifier.width(7.dp))
+        Spacer(Modifier.width(8.dp))
         Text(
             text = text,
-            fontSize = 12.sp,
-            color = Color.White.copy(alpha = 0.94f),
-            lineHeight = 16.sp
+            fontSize = 12.5.sp,
+            color = colors.label.copy(alpha = 0.88f),
+            lineHeight = 17.sp
         )
     }
 }

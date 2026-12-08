@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -48,17 +49,14 @@ import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.Weekend
 import androidx.compose.material.icons.rounded.WbSunny
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -67,7 +65,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -84,11 +81,15 @@ import cn.edu.szai.schedule.model.PeriodTime
 import cn.edu.szai.schedule.model.ScheduleDateUtils
 import cn.edu.szai.schedule.model.ScheduleTable
 import cn.edu.szai.schedule.model.ThemeMode
+import cn.edu.szai.schedule.ui.components.AppleCollapsingTopBar
+import cn.edu.szai.schedule.ui.components.AppleConfirmDialog
+import cn.edu.szai.schedule.ui.components.AppleGroupedTextFieldRow
 import cn.edu.szai.schedule.ui.components.AppleInsetGroupedSection
 import cn.edu.szai.schedule.ui.components.ApplePillButton
 import cn.edu.szai.schedule.ui.components.AppleSegmentedControl
 import cn.edu.szai.schedule.ui.components.AppleSettingsRow
 import cn.edu.szai.schedule.ui.components.AppleSheetHeader
+import cn.edu.szai.schedule.ui.components.AppleSheetShape
 import cn.edu.szai.schedule.ui.components.AppleSwitch
 import cn.edu.szai.schedule.ui.theme.AppleTheme
 import cn.edu.szai.schedule.viewmodel.ScheduleUiState
@@ -131,14 +132,24 @@ fun SettingsScreen(
     var showPeriodEditor by remember { mutableStateOf(false) }
     var showClearConfirm by remember { mutableStateOf(false) }
 
-    LazyColumn(
+    val listState = rememberLazyListState()
+    val showCollapsedBar by remember {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 70 }
+    }
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.background)
-            .statusBarsPadding(),
-        contentPadding = PaddingValues(start = 15.dp, end = 15.dp, top = 14.dp, bottom = 22.dp),
-        verticalArrangement = Arrangement.spacedBy(15.dp)
     ) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding(),
+            contentPadding = PaddingValues(start = 15.dp, end = 15.dp, top = 14.dp, bottom = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(15.dp)
+        ) {
         // Refined iOS Navigation Title
         item {
             Text(
@@ -534,6 +545,14 @@ fun SettingsScreen(
                 )
             }
         }
+        }
+
+        // Authentic iOS 26/27 Collapsing Inline Top Bar on scroll
+        AppleCollapsingTopBar(
+            title = "设置",
+            visible = showCollapsedBar,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
     }
 
     // Multi-Schedule Manager Sheet
@@ -567,30 +586,17 @@ fun SettingsScreen(
         )
     }
 
-    // Clear Confirmation Dialog
+    // Authentic iOS System Confirm Dialog
     if (showClearConfirm) {
-        AlertDialog(
-            onDismissRequest = { showClearConfirm = false },
-            containerColor = colors.secondaryBackground,
-            title = { Text("清空当前课表？", fontWeight = FontWeight.Bold, color = colors.label) },
-            text = {
-                Text(
-                    "将移除「${table.name}」中的所有 ${table.courses.size} 门课程，此操作不可撤销。",
-                    color = colors.secondaryLabel
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showClearConfirm = false
-                    onClearActiveCourses()
-                }) {
-                    Text("清空", color = colors.systemRed, fontWeight = FontWeight.SemiBold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearConfirm = false }) {
-                    Text("取消", color = colors.systemBlue)
-                }
+        AppleConfirmDialog(
+            title = "清空当前课表？",
+            message = "将移除「${table.name}」中的全部 ${table.courses.size} 门课程，此操作不可撤销。",
+            confirmText = "清空",
+            isDestructive = true,
+            onDismiss = { showClearConfirm = false },
+            onConfirm = {
+                showClearConfirm = false
+                onClearActiveCourses()
             }
         )
     }
@@ -613,6 +619,7 @@ private fun ScheduleManagerSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        shape = AppleSheetShape,
         containerColor = colors.background,
         dragHandle = null
     ) {
@@ -637,19 +644,19 @@ private fun ScheduleManagerSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { onSelect(item.id) }
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                                .padding(horizontal = 14.dp, vertical = 11.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = item.name,
-                                    fontSize = 15.5.sp,
+                                    fontSize = 14.5.sp,
                                     fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
                                     color = colors.label
                                 )
                                 Text(
                                     text = "共 ${item.courses.size} 门课 · 起始日 ${item.semesterStartDate}",
-                                    fontSize = 12.sp,
+                                    fontSize = 11.5.sp,
                                     color = colors.secondaryLabel
                                 )
                             }
@@ -658,7 +665,7 @@ private fun ScheduleManagerSheet(
                                     imageVector = Icons.Rounded.Check,
                                     contentDescription = "当前",
                                     tint = colors.systemBlue,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(19.dp)
                                 )
                             } else if (schedules.size > 1) {
                                 Icon(
@@ -666,7 +673,7 @@ private fun ScheduleManagerSheet(
                                     contentDescription = "删除",
                                     tint = colors.systemRed,
                                     modifier = Modifier
-                                        .size(20.dp)
+                                        .size(19.dp)
                                         .clickable { onDelete(item.id) }
                                 )
                             }
@@ -681,36 +688,26 @@ private fun ScheduleManagerSheet(
                     }
                 }
 
-                // Create New Schedule Row
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedTextField(
+                // Pure iOS Grouped New Schedule Creator
+                AppleInsetGroupedSection(header = "新建课表") {
+                    AppleGroupedTextFieldRow(
                         value = newName,
                         onValueChange = { newName = it },
-                        singleLine = true,
-                        placeholder = { Text("输入新学期课表名称...") },
-                        shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = colors.secondaryBackground,
-                            unfocusedContainerColor = colors.secondaryBackground,
-                            focusedBorderColor = colors.systemBlue,
-                            unfocusedBorderColor = colors.separator
-                        ),
-                        modifier = Modifier.weight(1f)
-                    )
-                    ApplePillButton(
-                        text = "新建",
-                        icon = Icons.Rounded.Add,
-                        enabled = newName.trim().isNotBlank(),
-                        onClick = {
-                            onCreate(newName.trim())
-                            newName = ""
-                        }
+                        label = "课表名称",
+                        placeholder = "如：2026-2027 第二学期",
+                        showDivider = false
                     )
                 }
+                ApplePillButton(
+                    text = "新建并切换课表",
+                    icon = Icons.Rounded.Add,
+                    enabled = newName.trim().isNotBlank(),
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        onCreate(newName.trim())
+                        newName = ""
+                    }
+                )
             }
         }
     }
@@ -732,6 +729,7 @@ private fun PeriodTimeEditorSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        shape = AppleSheetShape,
         containerColor = colors.background,
         dragHandle = null
     ) {
