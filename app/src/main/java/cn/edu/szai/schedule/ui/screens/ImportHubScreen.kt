@@ -86,23 +86,23 @@ fun ImportHubScreen(
             .fillMaxSize()
             .background(colors.background)
             .statusBarsPadding(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 108.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        contentPadding = PaddingValues(start = 15.dp, end = 15.dp, top = 14.dp, bottom = 22.dp),
+        verticalArrangement = Arrangement.spacedBy(15.dp)
     ) {
-        // Large iOS Navigation Title
+        // Refined iOS Navigation Title
         item {
             Column {
                 Text(
                     text = "教务导入",
-                    fontSize = 32.sp,
+                    fontSize = 24.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.7).sp,
+                    letterSpacing = (-0.5).sp,
                     color = colors.label
                 )
-                Spacer(Modifier.height(3.dp))
+                Spacer(Modifier.height(2.dp))
                 Text(
                     text = "苏州农业职业技术学院 · 教务课表一键同步",
-                    fontSize = 13.5.sp,
+                    fontSize = 12.sp,
                     color = colors.secondaryLabel
                 )
             }
@@ -113,7 +113,7 @@ fun ImportHubScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
+                    .clip(RoundedCornerShape(18.dp))
                     .background(
                         Brush.linearGradient(
                             colors = if (colors.isDark) {
@@ -123,13 +123,13 @@ fun ImportHubScreen(
                             }
                         )
                     )
-                    .padding(18.dp)
+                    .padding(15.dp)
             ) {
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             modifier = Modifier
-                                .size(42.dp)
+                                .size(38.dp)
                                 .clip(CircleShape)
                                 .background(Color.White)
                                 .padding(1.5.dp),
@@ -144,42 +144,42 @@ fun ImportHubScreen(
                                     .clip(CircleShape)
                             )
                         }
-                        Spacer(Modifier.width(12.dp))
+                        Spacer(Modifier.width(10.dp))
                         Column {
                             Text(
                                 text = "智能双引擎教务抓取",
-                                fontSize = 17.sp,
+                                fontSize = 15.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White
                             )
                             Text(
                                 text = "适配金智融合门户 (Ehall) · 正方 · 强智 · 树维",
-                                fontSize = 11.5.sp,
+                                fontSize = 11.sp,
                                 color = Color.White.copy(alpha = 0.85f)
                             )
                         }
                     }
 
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(12.dp))
 
                     StepLine("1", "点击下方「融合服务门户」或「教务系统」入口")
-                    Spacer(Modifier.height(6.dp))
-                    StepLine("2", "在内置浏览器中输入学号密码登录，打开「我的课表」")
-                    Spacer(Modifier.height(6.dp))
-                    StepLine("3", "自动捕获或点击底部「抓取当前页课表」一键导入")
+                    Spacer(Modifier.height(5.dp))
+                    StepLine("2", "在内置浏览器输入学号密码登录，打开「我的课表」")
+                    Spacer(Modifier.height(5.dp))
+                    StepLine("3", "自动捕获或点底部「抓取当前页课表」一键导入")
 
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(13.dp))
 
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(13.dp))
+                            .clip(RoundedCornerShape(11.dp))
                             .background(Color.White)
                             .clickable {
                                 val first = DefaultSzaiData.szaiPortals.first()
                                 onOpenWebPortal(first.url, first.title)
                             }
-                            .padding(vertical = 12.dp, horizontal = 16.dp),
+                            .padding(vertical = 10.dp, horizontal = 14.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -187,12 +187,12 @@ fun ImportHubScreen(
                             imageVector = Icons.Rounded.Public,
                             contentDescription = null,
                             tint = Color(0xFF007AFF),
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(17.dp)
                         )
-                        Spacer(Modifier.width(7.dp))
+                        Spacer(Modifier.width(6.dp))
                         Text(
                             text = "立即打开苏农融合门户导入",
-                            fontSize = 15.sp,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = Color(0xFF007AFF)
                         )
@@ -417,24 +417,24 @@ private fun StepLine(num: String, text: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             modifier = Modifier
-                .size(19.dp)
+                .size(17.dp)
                 .clip(CircleShape)
                 .background(Color.White.copy(alpha = 0.24f)),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = num,
-                fontSize = 11.sp,
+                fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.White
             )
         }
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(7.dp))
         Text(
             text = text,
-            fontSize = 13.sp,
+            fontSize = 12.sp,
             color = Color.White.copy(alpha = 0.94f),
-            lineHeight = 18.sp
+            lineHeight = 16.sp
         )
     }
 }
@@ -452,13 +452,13 @@ private fun PortalPresetRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onClick)
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 13.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(32.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .size(28.dp)
+                    .clip(RoundedCornerShape(7.dp))
                     .background(accent),
                 contentAlignment = Alignment.Center
             ) {
@@ -466,15 +466,15 @@ private fun PortalPresetRow(
                     imageVector = Icons.Rounded.Language,
                     contentDescription = null,
                     tint = Color.White,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(16.dp)
                 )
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(11.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = preset.title,
-                        fontSize = 15.5.sp,
+                        fontSize = 14.5.sp,
                         fontWeight = FontWeight.Medium,
                         color = colors.label,
                         maxLines = 1,
@@ -483,38 +483,38 @@ private fun PortalPresetRow(
                     Spacer(Modifier.width(6.dp))
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(5.dp))
                             .background(accent.copy(alpha = 0.14f))
-                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
                     ) {
                         Text(
                             text = preset.badge,
-                            fontSize = 10.5.sp,
+                            fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = accent
                         )
                     }
                 }
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(1.5.dp))
                 Text(
                     text = preset.subtitle,
-                    fontSize = 12.sp,
+                    fontSize = 11.5.sp,
                     color = colors.secondaryLabel,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(4.dp))
             Icon(
                 imageVector = Icons.Rounded.ChevronRight,
                 contentDescription = null,
                 tint = colors.tertiaryLabel,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(18.dp)
             )
         }
         if (showDivider) {
             HorizontalDivider(
-                modifier = Modifier.padding(start = 58.dp),
+                modifier = Modifier.padding(start = 52.dp),
                 thickness = 0.5.dp,
                 color = colors.separator
             )

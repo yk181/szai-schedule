@@ -100,8 +100,8 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Calendar
 
-private val TIME_RAIL_WIDTH = 44.dp
-private val SECTION_HEIGHT = 64.dp
+private val TIME_RAIL_WIDTH = 42.dp
+private val SECTION_HEIGHT = 60.dp
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -199,49 +199,50 @@ fun ScheduleScreen(
                 .statusBarsPadding()
         ) {
             // =====================================================================
-            // APPLE NAVIGATION BAR HEADER
+            // APPLE NAVIGATION BAR HEADER (REFINED COMPACT PROPORTIONS)
             // =====================================================================
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(if (hasWallpaper) colors.glassSurface.copy(alpha = 0.72f) else Color.Transparent)
-                    .padding(start = 16.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
+                    .padding(start = 14.dp, end = 12.dp, top = 8.dp, bottom = 7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
             Column(modifier = Modifier.weight(1f)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(8.dp))
                         .clickable { showWeekPicker = true }
-                        .padding(end = 6.dp, top = 2.dp, bottom = 2.dp)
+                        .padding(end = 4.dp, top = 1.dp, bottom = 1.dp)
                 ) {
                     Text(
                         text = "第 ${uiState.selectedWeek} 周",
-                        fontSize = 28.sp,
+                        fontSize = 21.sp,
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.6).sp,
+                        letterSpacing = (-0.4).sp,
                         color = colors.label,
+                        maxLines = 1,
                         style = TextStyle(fontFeatureSettings = "tnum")
                     )
-                    Spacer(Modifier.width(3.dp))
+                    Spacer(Modifier.width(2.dp))
                     Icon(
                         imageVector = Icons.Rounded.KeyboardArrowDown,
                         contentDescription = "选择周次",
                         tint = colors.secondaryLabel,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(18.dp)
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(5.dp))
                     if (uiState.selectedWeek == uiState.currentWeek) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(8.dp))
                                 .background(colors.systemGreen.copy(alpha = 0.15f))
-                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
                             Text(
                                 text = "本周",
-                                fontSize = 11.sp,
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = colors.systemGreen
                             )
@@ -249,40 +250,43 @@ fun ScheduleScreen(
                     } else {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(8.dp))
                                 .background(colors.systemBlue.copy(alpha = 0.14f))
                                 .clickable { onJumpCurrentWeek() }
-                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
                             Text(
                                 text = "回本周",
-                                fontSize = 11.sp,
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = colors.systemBlue
                             )
                         }
                     }
                 }
+                Spacer(Modifier.height(1.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Image(
                         painter = painterResource(id = R.drawable.ic_szai_emblem),
                         contentDescription = "校徽",
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
-                            .size(16.dp)
+                            .size(14.dp)
                             .clip(CircleShape)
                             .background(Color.White)
                     )
-                    Spacer(Modifier.width(5.dp))
+                    Spacer(Modifier.width(4.dp))
                     Text(
                         text = "$headerMonthLabel · ${table.name}",
-                        fontSize = 12.5.sp,
+                        fontSize = 11.5.sp,
                         color = colors.secondaryLabel,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
             }
+
+            Spacer(Modifier.width(6.dp))
 
             // Segmented Week / Today toggle
             AppleSegmentedControl(
@@ -291,16 +295,16 @@ fun ScheduleScreen(
                 onSelect = { idx ->
                     onSetViewMode(if (idx == 0) ScheduleViewMode.WEEK else ScheduleViewMode.TODAY)
                 },
-                modifier = Modifier.width(88.dp),
-                height = 31.dp
+                modifier = Modifier.width(82.dp),
+                height = 29.dp
             )
 
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(5.dp))
 
             // Quick Search button
             Box(
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(30.dp)
                     .clip(CircleShape)
                     .background(colors.segmentedTrack)
                     .clickable {
@@ -313,16 +317,16 @@ fun ScheduleScreen(
                     imageVector = Icons.Rounded.Search,
                     contentDescription = "搜索课程",
                     tint = colors.label,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(17.dp)
                 )
             }
 
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(5.dp))
 
             // Add course button (iOS circular pill)
             Box(
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(30.dp)
                     .clip(CircleShape)
                     .background(colors.systemBlue.copy(alpha = 0.14f))
                     .clickable {
@@ -335,7 +339,7 @@ fun ScheduleScreen(
                     imageVector = Icons.Rounded.Add,
                     contentDescription = "添加课程",
                     tint = colors.systemBlue,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
@@ -545,15 +549,17 @@ private fun WeekGridPage(
             verticalAlignment = Alignment.CenterVertically
         ) {
             // Left month label in gutter
-            Column(
+            Box(
                 modifier = Modifier.width(TIME_RAIL_WIDTH),
-                horizontalAlignment = Alignment.CenterHorizontally
+                contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = "${monthNumber}月",
-                    fontSize = 11.5.sp,
+                    fontSize = 10.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.secondaryLabel,
+                    maxLines = 1,
+                    softWrap = false,
                     style = TextStyle(fontFeatureSettings = "tnum")
                 )
             }
@@ -571,21 +577,22 @@ private fun WeekGridPage(
                 ) {
                     Text(
                         text = ScheduleDateUtils.dayOfWeekShortLabel(day),
-                        fontSize = 11.sp,
+                        fontSize = 10.5.sp,
                         fontWeight = if (isToday) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (isToday) colors.systemRed else colors.secondaryLabel
+                        color = if (isToday) colors.systemRed else colors.secondaryLabel,
+                        maxLines = 1
                     )
-                    Spacer(Modifier.height(3.dp))
+                    Spacer(Modifier.height(2.dp))
                     Box(
                         modifier = Modifier
-                            .size(24.dp)
+                            .size(22.dp)
                             .clip(CircleShape)
                             .background(if (isToday) colors.systemRed else Color.Transparent),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = "$dayNum",
-                            fontSize = 12.5.sp,
+                            fontSize = 11.5.sp,
                             fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
                             color = if (isToday) Color.White else colors.label,
                             style = TextStyle(fontFeatureSettings = "tnum")
@@ -607,7 +614,7 @@ private fun WeekGridPage(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(scrollState)
-                .padding(bottom = 96.dp) // Clearance for floating Apple Tab Bar
+                .padding(bottom = 14.dp)
         ) {
             // Left Period / Time Rail
             Column(
@@ -630,7 +637,7 @@ private fun WeekGridPage(
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
                                 text = "$sec",
-                                fontSize = 12.5.sp,
+                                fontSize = 11.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = colors.label,
                                 style = TextStyle(fontFeatureSettings = "tnum")
@@ -638,14 +645,18 @@ private fun WeekGridPage(
                             if (period != null) {
                                 Text(
                                     text = period.startTime,
-                                    fontSize = 9.sp,
+                                    fontSize = 8.5.sp,
                                     color = colors.secondaryLabel,
+                                    maxLines = 1,
+                                    softWrap = false,
                                     style = TextStyle(fontFeatureSettings = "tnum")
                                 )
                                 Text(
                                     text = period.endTime,
-                                    fontSize = 8.5.sp,
+                                    fontSize = 8.sp,
                                     color = colors.tertiaryLabel,
+                                    maxLines = 1,
+                                    softWrap = false,
                                     style = TextStyle(fontFeatureSettings = "tnum")
                                 )
                             }
@@ -847,14 +858,14 @@ private fun AppleCourseCard(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 8.5.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                .padding(start = 7.dp, end = 3.dp, top = 3.5.dp, bottom = 3.5.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Column {
                 if (isGhost) {
                     Text(
                         text = "非本周",
-                        fontSize = 8.5.sp,
+                        fontSize = 8.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = colors.ghostText,
                         maxLines = 1
@@ -862,11 +873,11 @@ private fun AppleCourseCard(
                 }
                 Text(
                     text = course.name,
-                    fontSize = 11.5.sp,
+                    fontSize = 10.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = titleColor,
-                    lineHeight = 14.sp,
-                    maxLines = if (course.spanCount() >= 2) 3 else 2,
+                    lineHeight = 12.5.sp,
+                    maxLines = if (course.spanCount() >= 2) 4 else 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -875,10 +886,10 @@ private fun AppleCourseCard(
                 if (course.location.isNotBlank()) {
                     Text(
                         text = "@${course.location}",
-                        fontSize = 9.5.sp,
+                        fontSize = 8.8.sp,
                         fontWeight = FontWeight.Medium,
                         color = subColor,
-                        lineHeight = 11.5.sp,
+                        lineHeight = 10.5.sp,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -886,7 +897,7 @@ private fun AppleCourseCard(
                 if (course.spanCount() >= 2 && course.teacher.isNotBlank() && !isGhost) {
                     Text(
                         text = course.teacher,
-                        fontSize = 9.sp,
+                        fontSize = 8.2.sp,
                         color = subColor.copy(alpha = 0.85f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -1010,15 +1021,15 @@ private fun TodayAgendaView(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 104.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // 1. Apple Glass Hero Summary Card
         item {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(RoundedCornerShape(18.dp))
                     .background(
                         Brush.linearGradient(
                             colors = if (colors.isDark) {
@@ -1028,13 +1039,13 @@ private fun TodayAgendaView(
                             }
                         )
                     )
-                    .padding(18.dp)
+                    .padding(15.dp)
             ) {
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             modifier = Modifier
-                                .size(24.dp)
+                                .size(22.dp)
                                 .clip(CircleShape)
                                 .background(Color.White)
                                 .padding(1.dp),
@@ -1049,21 +1060,21 @@ private fun TodayAgendaView(
                                     .clip(CircleShape)
                             )
                         }
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(7.dp))
                         Text(
                             text = "${settings.schoolName} · 第${selectedWeek}周",
-                            fontSize = 13.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
                             color = Color.White.copy(alpha = 0.92f)
                         )
                     }
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(6.dp))
                     Text(
                         text = heroStatus,
-                        fontSize = 17.sp,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
-                        lineHeight = 23.sp
+                        lineHeight = 21.sp
                     )
                 }
             }
@@ -1301,7 +1312,7 @@ private fun TodayAgendaView(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 text = course.name,
-                                fontSize = 16.5.sp,
+                                fontSize = 14.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = colors.label,
                                 maxLines = 1,
@@ -1309,25 +1320,25 @@ private fun TodayAgendaView(
                                 modifier = Modifier.weight(1f, fill = false)
                             )
                             if (statusBadge != null) {
-                                Spacer(Modifier.width(8.dp))
+                                Spacer(Modifier.width(7.dp))
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(RoundedCornerShape(7.dp))
                                         .background(statusBadge.second.copy(alpha = 0.14f))
-                                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                                        .padding(horizontal = 6.dp, vertical = 1.5.dp)
                                 ) {
                                     Text(
                                         text = statusBadge.first,
-                                        fontSize = 11.sp,
+                                        fontSize = 10.5.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = statusBadge.second
                                     )
                                 }
                             }
                         }
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(4.dp))
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1335,20 +1346,20 @@ private fun TodayAgendaView(
                                     imageVector = Icons.Rounded.AccessTime,
                                     contentDescription = null,
                                     tint = palette.accent,
-                                    modifier = Modifier.size(14.dp)
+                                    modifier = Modifier.size(13.dp)
                                 )
                                 Spacer(Modifier.width(4.dp))
                                 Text(
                                     text = "$timeText（第${course.startSection}-${course.endSection}节）",
-                                    fontSize = 12.5.sp,
+                                    fontSize = 12.sp,
                                     color = colors.secondaryLabel,
                                     style = TextStyle(fontFeatureSettings = "tnum")
                                 )
                             }
                         }
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(3.dp))
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (course.location.isNotBlank()) {
@@ -1357,12 +1368,12 @@ private fun TodayAgendaView(
                                         imageVector = Icons.Rounded.LocationOn,
                                         contentDescription = null,
                                         tint = colors.secondaryLabel,
-                                        modifier = Modifier.size(14.dp)
+                                        modifier = Modifier.size(13.dp)
                                     )
                                     Spacer(Modifier.width(3.dp))
                                     Text(
                                         text = course.location,
-                                        fontSize = 12.5.sp,
+                                        fontSize = 11.5.sp,
                                         color = colors.secondaryLabel,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -1375,19 +1386,19 @@ private fun TodayAgendaView(
                                         imageVector = Icons.Rounded.Person,
                                         contentDescription = null,
                                         tint = colors.secondaryLabel,
-                                        modifier = Modifier.size(14.dp)
+                                        modifier = Modifier.size(13.dp)
                                     )
                                     Spacer(Modifier.width(3.dp))
                                     Text(
                                         text = course.teacher,
-                                        fontSize = 12.5.sp,
+                                        fontSize = 11.5.sp,
                                         color = colors.secondaryLabel
                                     )
                                 }
                             }
                             Text(
                                 text = WeekParser.formatWeeks(course.weeks),
-                                fontSize = 11.5.sp,
+                                fontSize = 11.sp,
                                 color = colors.tertiaryLabel
                             )
                         }

@@ -132,7 +132,7 @@ fun SoftwareUpdateSheet(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
                                 modifier = Modifier
-                                    .size(54.dp)
+                                    .size(46.dp)
                                     .clip(CircleShape)
                                     .background(Color.White)
                                     .border(0.5.dp, colors.separator.copy(alpha = 0.35f), CircleShape)
@@ -148,11 +148,11 @@ fun SoftwareUpdateSheet(
                                         .clip(CircleShape)
                                 )
                             }
-                            Spacer(Modifier.width(12.dp))
+                            Spacer(Modifier.width(11.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = if (available != null) available.title else "苏农课表",
-                                    fontSize = 18.sp,
+                                    fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = colors.label
                                 )

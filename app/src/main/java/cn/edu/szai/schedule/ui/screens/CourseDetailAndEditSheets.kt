@@ -126,15 +126,15 @@ fun CourseDetailSheet(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = course.name,
-                            fontSize = 19.sp,
+                            fontSize = 16.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = palette.onContainer
                         )
                         if (course.credit.isNotBlank()) {
-                            Spacer(Modifier.height(4.dp))
+                            Spacer(Modifier.height(3.dp))
                             Text(
                                 text = "学分 ${course.credit}",
-                                fontSize = 12.sp,
+                                fontSize = 11.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = palette.subText
                             )
@@ -223,13 +223,13 @@ private fun DetailInfoRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 13.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(28.dp)
-                    .clip(RoundedCornerShape(7.dp))
+                    .size(26.dp)
+                    .clip(RoundedCornerShape(6.5.dp))
                     .background(iconColor),
                 contentAlignment = Alignment.Center
             ) {
@@ -237,19 +237,19 @@ private fun DetailInfoRow(
                     imageVector = icon,
                     contentDescription = null,
                     tint = Color.White,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(15.dp)
                 )
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(11.dp))
             Text(
                 text = label,
-                fontSize = 14.5.sp,
+                fontSize = 13.5.sp,
                 color = colors.secondaryLabel,
-                modifier = Modifier.width(42.dp)
+                modifier = Modifier.width(38.dp)
             )
             Text(
                 text = value,
-                fontSize = 15.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
                 color = colors.label,
                 modifier = Modifier.weight(1f)
@@ -257,7 +257,7 @@ private fun DetailInfoRow(
         }
         if (showDivider) {
             HorizontalDivider(
-                modifier = Modifier.padding(start = 54.dp),
+                modifier = Modifier.padding(start = 50.dp),
                 thickness = 0.5.dp,
                 color = colors.separator
             )

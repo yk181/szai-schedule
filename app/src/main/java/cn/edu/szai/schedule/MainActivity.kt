@@ -19,7 +19,9 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
@@ -221,121 +223,124 @@ private fun SzaiScheduleRoot(viewModel: ScheduleViewModel, isDarkTheme: Boolean)
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Main Tab Screens
-        AnimatedContent(
-            targetState = uiState.activeTab,
-            transitionSpec = { fadeIn() togetherWith fadeOut() },
-            label = "mainTab"
-        ) { tab ->
-            when (tab) {
-                MainTab.SCHEDULE -> ScheduleScreen(
-                    uiState = uiState,
-                    onSelectWeek = viewModel::selectWeek,
-                    onJumpCurrentWeek = viewModel::jumpToCurrentWeek,
-                    onSetViewMode = viewModel::setViewMode,
-                    onAddCourse = { day, section ->
-                        editingCourse = null
-                        editDefaultDay = day
-                        editDefaultSection = section
-                        showEditSheet = true
-                    },
-                    onClickCourseSlot = { courses ->
-                        if (courses.size > 1) {
-                            conflictCourses = courses
-                        } else {
-                            detailCourse = courses.firstOrNull()
-                        }
-                    },
-                    onOpenSearch = { showSearchSheet = true },
-                    onExportWeekImage = { viewModel.exportSelectedWeekImage(isDarkTheme) },
-                    onAddCountdown = {
-                        editingCountdown = null
-                        showCountdownSheet = true
-                    },
-                    onEditCountdown = { ev ->
-                        editingCountdown = ev
-                        showCountdownSheet = true
-                    },
-                    onGoImport = { viewModel.selectTab(MainTab.IMPORT) }
-                )
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Main Tab Content fills all vertical space cleanly above the solid docked bottom bar
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                AnimatedContent(
+                    targetState = uiState.activeTab,
+                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    label = "mainTab"
+                ) { tab ->
+                    when (tab) {
+                        MainTab.SCHEDULE -> ScheduleScreen(
+                            uiState = uiState,
+                            onSelectWeek = viewModel::selectWeek,
+                            onJumpCurrentWeek = viewModel::jumpToCurrentWeek,
+                            onSetViewMode = viewModel::setViewMode,
+                            onAddCourse = { day, section ->
+                                editingCourse = null
+                                editDefaultDay = day
+                                editDefaultSection = section
+                                showEditSheet = true
+                            },
+                            onClickCourseSlot = { courses ->
+                                if (courses.size > 1) {
+                                    conflictCourses = courses
+                                } else {
+                                    detailCourse = courses.firstOrNull()
+                                }
+                            },
+                            onOpenSearch = { showSearchSheet = true },
+                            onExportWeekImage = { viewModel.exportSelectedWeekImage(isDarkTheme) },
+                            onAddCountdown = {
+                                editingCountdown = null
+                                showCountdownSheet = true
+                            },
+                            onEditCountdown = { ev ->
+                                editingCountdown = ev
+                                showCountdownSheet = true
+                            },
+                            onGoImport = { viewModel.selectTab(MainTab.IMPORT) }
+                        )
 
-                MainTab.IMPORT -> ImportHubScreen(
-                    customPortalUrl = uiState.settings.customPortalUrl,
-                    onOpenWebPortal = { url, title ->
-                        activeWebPortal = url to title
-                    },
-                    onSaveCustomPortalUrl = { url ->
-                        viewModel.updateSettings { it.copy(customPortalUrl = url) }
-                    },
-                    onPickLocalFile = {
-                        importFileLauncher.launch(arrayOf("*/*"))
-                    },
-                    onParsePastedText = { raw ->
-                        viewModel.parseRawTextOrFile(raw)
-                    },
-                    onLoadDemoSchedule = {
-                        viewModel.loadSzaiDemoPreview()
-                    }
-                )
+                        MainTab.IMPORT -> ImportHubScreen(
+                            customPortalUrl = uiState.settings.customPortalUrl,
+                            onOpenWebPortal = { url, title ->
+                                activeWebPortal = url to title
+                            },
+                            onSaveCustomPortalUrl = { url ->
+                                viewModel.updateSettings { it.copy(customPortalUrl = url) }
+                            },
+                            onPickLocalFile = {
+                                importFileLauncher.launch(arrayOf("*/*"))
+                            },
+                            onParsePastedText = { raw ->
+                                viewModel.parseRawTextOrFile(raw)
+                            },
+                            onLoadDemoSchedule = {
+                                viewModel.loadSzaiDemoPreview()
+                            }
+                        )
 
-                MainTab.SETTINGS -> SettingsScreen(
-                    uiState = uiState,
-                    onSwitchSchedule = viewModel::switchSchedule,
-                    onCreateSchedule = { name -> viewModel.createSchedule(name) },
-                    onDeleteSchedule = viewModel::deleteSchedule,
-                    onUpdateStartDate = viewModel::updateSemesterStartDate,
-                    onUpdateTotalWeeks = viewModel::updateTotalWeeks,
-                    onUpdateDailySections = { sec ->
-                        viewModel.updateSettings { it.copy(dailySections = sec) }
-                    },
-                    onUpdatePeriodTimes = viewModel::updatePeriodTimes,
-                    onResetPeriodTimes = viewModel::resetPeriodTimes,
-                    onSetThemeMode = viewModel::setThemeMode,
-                    onToggleShowWeekend = { enabled ->
-                        viewModel.updateSettings { it.copy(showWeekend = enabled) }
-                    },
-                    onToggleShowNonCurrentWeek = { enabled ->
-                        viewModel.updateSettings { it.copy(showNonCurrentWeek = enabled) }
-                    },
-                    onToggleHaptics = { enabled ->
-                        viewModel.updateSettings { it.copy(hapticFeedbackEnabled = enabled) }
-                    },
-                    onOpenWallpaperSheet = { showWallpaperSheet = true },
-                    onToggleReminder = { enabled ->
-                        if (enabled) {
-                            runWithNotificationPermission { viewModel.setReminderEnabled(true) }
-                        } else {
-                            viewModel.setReminderEnabled(false)
-                        }
-                    },
-                    onChangeReminderLead = viewModel::setReminderLeadMinutes,
-                    onToggleReminderOnlyFirst = viewModel::setReminderOnlyFirstClass,
-                    onSendTestReminder = {
-                        runWithNotificationPermission { viewModel.sendTestReminder() }
-                    },
-                    onExportWeekImage = { viewModel.exportSelectedWeekImage(isDarkTheme) },
-                    onExportIcs = {
-                        exportIcsLauncher.launch("苏农课表_${uiState.activeSchedule.name}.ics")
-                    },
-                    onExportJson = {
-                        exportJsonLauncher.launch("苏农课表_${uiState.activeSchedule.name}.json")
-                    },
-                    onClearActiveCourses = viewModel::clearActiveScheduleCourses,
-                    onOpenSoftwareUpdate = {
-                        viewModel.openUpdateSheet()
+                        MainTab.SETTINGS -> SettingsScreen(
+                            uiState = uiState,
+                            onSwitchSchedule = viewModel::switchSchedule,
+                            onCreateSchedule = { name -> viewModel.createSchedule(name) },
+                            onDeleteSchedule = viewModel::deleteSchedule,
+                            onUpdateStartDate = viewModel::updateSemesterStartDate,
+                            onUpdateTotalWeeks = viewModel::updateTotalWeeks,
+                            onUpdateDailySections = { sec ->
+                                viewModel.updateSettings { it.copy(dailySections = sec) }
+                            },
+                            onUpdatePeriodTimes = viewModel::updatePeriodTimes,
+                            onResetPeriodTimes = viewModel::resetPeriodTimes,
+                            onSetThemeMode = viewModel::setThemeMode,
+                            onToggleShowWeekend = { enabled ->
+                                viewModel.updateSettings { it.copy(showWeekend = enabled) }
+                            },
+                            onToggleShowNonCurrentWeek = { enabled ->
+                                viewModel.updateSettings { it.copy(showNonCurrentWeek = enabled) }
+                            },
+                            onToggleHaptics = { enabled ->
+                                viewModel.updateSettings { it.copy(hapticFeedbackEnabled = enabled) }
+                            },
+                            onOpenWallpaperSheet = { showWallpaperSheet = true },
+                            onToggleReminder = { enabled ->
+                                if (enabled) {
+                                    runWithNotificationPermission { viewModel.setReminderEnabled(true) }
+                                } else {
+                                    viewModel.setReminderEnabled(false)
+                                }
+                            },
+                            onChangeReminderLead = viewModel::setReminderLeadMinutes,
+                            onToggleReminderOnlyFirst = viewModel::setReminderOnlyFirstClass,
+                            onSendTestReminder = {
+                                runWithNotificationPermission { viewModel.sendTestReminder() }
+                            },
+                            onExportWeekImage = { viewModel.exportSelectedWeekImage(isDarkTheme) },
+                            onExportIcs = {
+                                exportIcsLauncher.launch("苏农课表_${uiState.activeSchedule.name}.ics")
+                            },
+                            onExportJson = {
+                                exportJsonLauncher.launch("苏农课表_${uiState.activeSchedule.name}.json")
+                            },
+                            onClearActiveCourses = viewModel::clearActiveScheduleCourses,
+                            onOpenSoftwareUpdate = {
+                                viewModel.openUpdateSheet()
+                            }
+                        )
                     }
+                }
+            }
+
+            // Solid, opaque edge-to-edge bottom navigation bar
+            if (activeWebPortal == null) {
+                AppleFloatingTabBar(
+                    activeTab = uiState.activeTab,
+                    onSelectTab = viewModel::selectTab,
+                    hasUpdateBadge = uiState.updateState.availableUpdate != null
                 )
             }
-        }
-
-        // Floating Apple Frosted Bottom Tab Bar
-        if (activeWebPortal == null) {
-            AppleFloatingTabBar(
-                activeTab = uiState.activeTab,
-                onSelectTab = viewModel::selectTab,
-                hasUpdateBadge = uiState.updateState.availableUpdate != null,
-                modifier = Modifier.align(Alignment.BottomCenter)
-            )
         }
 
         // Fullscreen Safari-style Academic WebView Importer Overlay

@@ -1,11 +1,11 @@
 {
-    "versionCode":  5,
-    "versionName":  "1.1.0",
-    "title":  "发现新版本 v1.1.0",
-    "releaseNotes":  "1. 新增上课前本地定时提醒通知（支持提前5~30分钟、早八首节模式、重启自动恢复与测试通知）\n2. 苹果 Liquid Glass 升级：自定义相册毛玻璃课表背景、模糊/透明实时调节与 iOS 细腻触感震动\n3. 新增一键导出 1080P 高清课表长图到相册、重课/冲突课切换弹窗、考试倒数日与全局搜课\n4. 桌面小组件全面适配深色模式，新增「苏农下节课提醒」紧凑小组件与多作息快捷预设\n5. 启用 R8 代码与资源瘦身，安装包从 16MB 极致压缩至 1.94MB，同签名无缝在线升级",
-    "apkUrl":  "https://github.com/yk181/szai-schedule/releases/download/v1.1.0/szai-schedule-v1.1.0.apk",
-    "sha256":  "b7e2eea4d846f982609e22769c20fe31122a0a699bac9862fd7363b7ac9ef5a5",
-    "fileSizeBytes":  2034631,
-    "publishedAt":  "2026-12-08",
+    "versionCode":  6,
+    "versionName":  "1.1.1",
+    "title":  "发现新版本 v1.1.1",
+    "releaseNotes":  "1. 底部导航栏改为纯不透明全宽贴底样式，左右完全占满，不再遮挡下方课程与设置项\n2. 精调「第X周」顶栏字号并修复左侧月份轻微裁切，优化课程卡片排版让课名显示更完整\n3. 全面缩小并统一「设置」「教务导入」「今日视图」及各弹窗的标题、图标、开关与行间距比例",
+    "apkUrl":  "https://github.com/yk181/szai-schedule/releases/download/v1.1.1/szai-schedule-v1.1.1.apk",
+    "sha256":  "c06dc8098a22ad87869629a96a1e59d584881822040f03e7917ba8f1394848dd",
+    "fileSizeBytes":  2036271,
+    "publishedAt":  "2026-12-09",
     "forceUpdate":  false
 }

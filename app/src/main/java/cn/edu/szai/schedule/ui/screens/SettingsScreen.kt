@@ -136,16 +136,16 @@ fun SettingsScreen(
             .fillMaxSize()
             .background(colors.background)
             .statusBarsPadding(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 108.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        contentPadding = PaddingValues(start = 15.dp, end = 15.dp, top = 14.dp, bottom = 22.dp),
+        verticalArrangement = Arrangement.spacedBy(15.dp)
     ) {
-        // Large iOS Settings Title
+        // Refined iOS Navigation Title
         item {
             Text(
                 text = "设置",
-                fontSize = 32.sp,
+                fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.7).sp,
+                letterSpacing = (-0.5).sp,
                 color = colors.label
             )
         }
@@ -155,16 +155,16 @@ fun SettingsScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(14.dp))
                     .background(colors.secondaryBackground)
-                    .border(0.5.dp, colors.separator.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
+                    .border(0.5.dp, colors.separator.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
                     .clickable { showScheduleManager = true }
-                    .padding(14.dp),
+                    .padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .size(58.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
                         .background(Color.White)
                         .border(0.5.dp, colors.separator.copy(alpha = 0.35f), CircleShape)
@@ -180,20 +180,20 @@ fun SettingsScreen(
                             .clip(CircleShape)
                     )
                 }
-                Spacer(Modifier.width(14.dp))
+                Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = settings.schoolName,
-                        fontSize = 18.sp,
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                         color = colors.label,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(Modifier.height(3.dp))
+                    Spacer(Modifier.height(2.dp))
                     Text(
                         text = "${table.name} · 共 ${table.courses.size} 门课",
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
                         color = colors.secondaryLabel,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -215,7 +215,7 @@ fun SettingsScreen(
                 )
                 AppleSettingsRow(
                     title = "第一周开学日期",
-                    subtitle = "自动对齐该周周一并计算当前第 ${uiState.currentWeek} 周",
+                    subtitle = "已对齐周一 · 当前第 ${uiState.currentWeek} 周",
                     valueText = table.semesterStartDate,
                     icon = Icons.Rounded.DateRange,
                     iconBgColor = colors.systemRed,
@@ -248,7 +248,7 @@ fun SettingsScreen(
                 )
                 AppleSettingsRow(
                     title = "作息时间表自定义",
-                    subtitle = "点击可逐节微调苏州农职院上下课铃声时间",
+                    subtitle = "逐节微调或套用校区作息模板",
                     valueText = "第1节 ${settings.periodTimes.firstOrNull()?.startTime ?: "08:10"}",
                     icon = Icons.Rounded.AccessTime,
                     iconBgColor = colors.systemGreen,
@@ -291,8 +291,8 @@ fun SettingsScreen(
                     }
                 )
                 AppleSettingsRow(
-                    title = "仅提醒每天第一节（早八模式）",
-                    subtitle = "避免白天多节课频繁弹窗，只提醒当日首节课",
+                    title = "仅提醒每日首节（早八模式）",
+                    subtitle = "仅提醒当天第一节，避免白天打扰",
                     icon = Icons.Rounded.WbSunny,
                     iconBgColor = colors.systemGreen,
                     showChevron = false,
@@ -306,7 +306,7 @@ fun SettingsScreen(
                 )
                 AppleSettingsRow(
                     title = "发送测试提醒通知",
-                    subtitle = "立即验证手机通知栏与震动是否正常",
+                    subtitle = "立即检测通知栏与震动是否正常",
                     icon = Icons.Rounded.Alarm,
                     iconBgColor = colors.systemBlue,
                     showDivider = false,
@@ -323,13 +323,13 @@ fun SettingsScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                            .padding(horizontal = 13.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(29.dp)
-                                .clip(RoundedCornerShape(7.dp))
+                                .size(26.dp)
+                                .clip(RoundedCornerShape(6.5.dp))
                                 .background(colors.systemIndigo),
                             contentAlignment = Alignment.Center
                         ) {
@@ -337,13 +337,13 @@ fun SettingsScreen(
                                 imageVector = Icons.Rounded.DarkMode,
                                 contentDescription = null,
                                 tint = Color.White,
-                                modifier = Modifier.size(17.dp)
+                                modifier = Modifier.size(15.dp)
                             )
                         }
-                        Spacer(Modifier.width(12.dp))
+                        Spacer(Modifier.width(11.dp))
                         Text(
                             text = "外观主题",
-                            fontSize = 16.sp,
+                            fontSize = 14.5.sp,
                             color = colors.label,
                             modifier = Modifier.weight(1f)
                         )
@@ -363,12 +363,12 @@ fun SettingsScreen(
                                     }
                                 )
                             },
-                            modifier = Modifier.width(148.dp),
-                            height = 30.dp
+                            modifier = Modifier.width(136.dp),
+                            height = 28.dp
                         )
                     }
                     HorizontalDivider(
-                        modifier = Modifier.padding(start = 55.dp),
+                        modifier = Modifier.padding(start = 50.dp),
                         thickness = 0.5.dp,
                         color = colors.separator
                     )
@@ -376,7 +376,7 @@ fun SettingsScreen(
 
                 AppleSettingsRow(
                     title = "自定义毛玻璃课表背景",
-                    subtitle = if (settings.backgroundImagePath.isNotBlank()) "已启用相册壁纸 · 模糊 ${settings.backgroundBlurDp.toInt()}dp" else "从相册选图并调节 Liquid Glass 模糊与卡片透明",
+                    subtitle = if (settings.backgroundImagePath.isNotBlank()) "已启用壁纸 · 模糊 ${settings.backgroundBlurDp.toInt()}dp" else "相册壁纸与毛玻璃模糊调节",
                     valueText = if (settings.backgroundImagePath.isNotBlank()) "已开启" else "纯色",
                     icon = Icons.Rounded.PhotoLibrary,
                     iconBgColor = colors.systemBlue,

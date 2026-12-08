@@ -66,7 +66,7 @@ fun AppleSegmentedControl(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    height: Dp = 32.dp
+    height: Dp = 29.dp
 ) {
     val colors = AppleTheme.colors
     val haptic = LocalHapticFeedback.current
@@ -74,7 +74,7 @@ fun AppleSegmentedControl(
     BoxWithConstraints(
         modifier = modifier
             .height(height)
-            .clip(RoundedCornerShape(9.dp))
+            .clip(RoundedCornerShape(8.dp))
             .background(colors.segmentedTrack)
             .padding(2.dp)
     ) {
@@ -94,12 +94,12 @@ fun AppleSegmentedControl(
                 .width(segmentWidth)
                 .fillMaxHeight()
                 .shadow(
-                    elevation = if (colors.isDark) 1.dp else 2.dp,
-                    shape = RoundedCornerShape(7.dp),
+                    elevation = if (colors.isDark) 1.dp else 1.5.dp,
+                    shape = RoundedCornerShape(6.dp),
                     ambientColor = Color.Black.copy(alpha = 0.12f),
                     spotColor = Color.Black.copy(alpha = 0.12f)
                 )
-                .clip(RoundedCornerShape(7.dp))
+                .clip(RoundedCornerShape(6.dp))
                 .background(colors.segmentedThumb)
         )
 
@@ -110,7 +110,7 @@ fun AppleSegmentedControl(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(7.dp))
+                        .clip(RoundedCornerShape(6.dp))
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
@@ -124,7 +124,7 @@ fun AppleSegmentedControl(
                 ) {
                     Text(
                         text = label,
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                         color = if (isSelected) colors.label else colors.secondaryLabel,
                         maxLines = 1
@@ -135,7 +135,7 @@ fun AppleSegmentedControl(
     }
 }
 
-/** Authentic iOS-style floating frosted bottom capsule navigation bar. */
+/** Solid, edge-to-edge docked Apple iOS Bottom Tab Bar filling full bottom width cleanly. */
 @Composable
 fun AppleFloatingTabBar(
     activeTab: MainTab,
@@ -152,96 +152,82 @@ fun AppleFloatingTabBar(
         Triple(MainTab.SETTINGS, "设置", Icons.Rounded.Settings)
     )
 
-    Box(
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 24.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center
+            .background(colors.secondaryBackground)
     ) {
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = colors.glassSurface,
-            shadowElevation = if (colors.isDark) 8.dp else 10.dp,
+        HorizontalDivider(thickness = 0.5.dp, color = colors.separator)
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(0.75.dp, colors.glassBorder, RoundedCornerShape(28.dp))
+                .navigationBarsPadding()
+                .height(54.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 5.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                items.forEach { (tab, title, icon) ->
-                    val selected = tab == activeTab
-                    val tint by animateColorAsState(
-                        targetValue = if (selected) colors.systemBlue else colors.secondaryLabel,
-                        label = "tabTint"
-                    )
-                    val pillBg by animateColorAsState(
-                        targetValue = if (selected) colors.systemBlue.copy(alpha = if (colors.isDark) 0.18f else 0.11f) else Color.Transparent,
-                        label = "tabPill"
-                    )
-                    val scale by animateFloatAsState(
-                        targetValue = if (selected) 1.0f else 0.96f,
-                        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
-                        label = "tabScale"
-                    )
+            items.forEach { (tab, title, icon) ->
+                val selected = tab == activeTab
+                val tint by animateColorAsState(
+                    targetValue = if (selected) colors.systemBlue else colors.secondaryLabel,
+                    label = "tabTint"
+                )
+                val scale by animateFloatAsState(
+                    targetValue = if (selected) 1.0f else 0.96f,
+                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                    label = "tabScale"
+                )
 
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .scale(scale)
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(pillBg)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) {
-                                if (tab != activeTab && hapticsEnabled) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                }
-                                onSelectTab(tab)
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .scale(scale)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            if (tab != activeTab && hapticsEnabled) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             }
-                            .padding(vertical = 6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Box {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = title,
-                                tint = tint,
-                                modifier = Modifier.size(22.dp)
-                            )
-                            if (tab == MainTab.SETTINGS && hasUpdateBadge) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .offset(x = 3.dp, y = (-2).dp)
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(colors.systemRed)
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = title,
-                            fontSize = 10.5.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = tint,
-                            maxLines = 1
+                            onSelectTab(tab)
+                        },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Box {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = title,
+                            tint = tint,
+                            modifier = Modifier.size(22.dp)
                         )
+                        if (tab == MainTab.SETTINGS && hasUpdateBadge) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .offset(x = 3.dp, y = (-2).dp)
+                                    .size(7.5.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.systemRed)
+                            )
+                        }
                     }
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = title,
+                        fontSize = 10.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = tint,
+                        maxLines = 1
+                    )
                 }
             }
         }
     }
 }
 
-/** Authentic iOS Inset Grouped Section with uppercase-style subtle section header & rounded white/dark card. */
+/** Authentic iOS Inset Grouped Section with refined header & rounded card. */
 @Composable
 fun AppleInsetGroupedSection(
     header: String? = null,
@@ -254,33 +240,33 @@ fun AppleInsetGroupedSection(
         if (!header.isNullOrBlank()) {
             Text(
                 text = header,
-                fontSize = 13.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
                 color = colors.secondaryLabel,
-                modifier = Modifier.padding(start = 16.dp, bottom = 7.dp, end = 16.dp)
+                modifier = Modifier.padding(start = 14.dp, bottom = 6.dp, end = 14.dp)
             )
         }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(13.dp))
                 .background(colors.secondaryBackground)
-                .border(0.5.dp, colors.separator.copy(alpha = 0.35f), RoundedCornerShape(14.dp)),
+                .border(0.5.dp, colors.separator.copy(alpha = 0.35f), RoundedCornerShape(13.dp)),
             content = content
         )
         if (!footer.isNullOrBlank()) {
             Text(
                 text = footer,
-                fontSize = 12.sp,
+                fontSize = 11.5.sp,
                 color = colors.secondaryLabel,
-                lineHeight = 17.sp,
-                modifier = Modifier.padding(start = 16.dp, top = 7.dp, end = 16.dp)
+                lineHeight = 16.sp,
+                modifier = Modifier.padding(start = 14.dp, top = 6.dp, end = 14.dp)
             )
         }
     }
 }
 
-/** Authentic iOS Settings row with colorful squircle icon badge, trailing value & chevron. */
+/** Authentic iOS Settings row with refined typography, squircle badge & trailing chevron. */
 @Composable
 fun AppleSettingsRow(
     title: String,
@@ -300,14 +286,14 @@ fun AppleSettingsRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .let { mod -> if (onClick != null) mod.clickable(onClick = onClick) else mod }
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 13.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (icon != null) {
                 Box(
                     modifier = Modifier
-                        .size(29.dp)
-                        .clip(RoundedCornerShape(7.dp))
+                        .size(26.dp)
+                        .clip(RoundedCornerShape(6.5.dp))
                         .background(iconBgColor),
                     contentAlignment = Alignment.Center
                 ) {
@@ -315,26 +301,27 @@ fun AppleSettingsRow(
                         imageVector = icon,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(17.dp)
+                        modifier = Modifier.size(15.dp)
                     )
                 }
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(11.dp))
             }
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    fontSize = 16.sp,
+                    fontSize = 14.5.sp,
                     fontWeight = FontWeight.Normal,
                     color = titleColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (!subtitle.isNullOrBlank()) {
-                    Spacer(Modifier.height(2.dp))
+                    Spacer(Modifier.height(1.5.dp))
                     Text(
                         text = subtitle,
-                        fontSize = 12.5.sp,
+                        fontSize = 11.5.sp,
+                        lineHeight = 15.sp,
                         color = colors.secondaryLabel,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
@@ -350,26 +337,26 @@ fun AppleSettingsRow(
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = valueText,
-                        fontSize = 15.sp,
+                        fontSize = 13.5.sp,
                         color = colors.secondaryLabel,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
                 if (showChevron) {
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(3.dp))
                     Icon(
                         imageVector = Icons.Rounded.ChevronRight,
                         contentDescription = null,
                         tint = colors.tertiaryLabel,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
         }
         if (showDivider) {
             HorizontalDivider(
-                modifier = Modifier.padding(start = if (icon != null) 55.dp else 14.dp),
+                modifier = Modifier.padding(start = if (icon != null) 50.dp else 13.dp),
                 thickness = 0.5.dp,
                 color = colors.separator
             )
@@ -377,7 +364,7 @@ fun AppleSettingsRow(
     }
 }
 
-/** Authentic iOS Green Pill Toggle Switch. */
+/** Authentic iOS Green Pill Toggle Switch (compact refined proportion). */
 @Composable
 fun AppleSwitch(
     checked: Boolean,
@@ -392,15 +379,15 @@ fun AppleSwitch(
         label = "switchTrack"
     )
     val thumbOffset by animateDpAsState(
-        targetValue = if (checked) 22.dp else 2.dp,
+        targetValue = if (checked) 21.dp else 2.dp,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
         label = "switchThumb"
     )
 
     Box(
         modifier = modifier
-            .width(51.dp)
-            .height(31.dp)
+            .width(46.dp)
+            .height(27.dp)
             .clip(CircleShape)
             .background(trackColor)
             .clickable(
@@ -417,7 +404,7 @@ fun AppleSwitch(
         Box(
             modifier = Modifier
                 .offset(x = thumbOffset)
-                .size(27.dp)
+                .size(23.dp)
                 .shadow(2.dp, CircleShape)
                 .clip(CircleShape)
                 .background(Color.White)
@@ -447,7 +434,7 @@ fun ApplePillButton(
     Row(
         modifier = modifier
             .scale(scale)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(if (enabled) containerColor else containerColor.copy(alpha = 0.45f))
             .clickable(
                 enabled = enabled,
@@ -455,7 +442,7 @@ fun ApplePillButton(
                 indication = null,
                 onClick = onClick
             )
-            .padding(horizontal = 18.dp, vertical = 13.dp),
+            .padding(horizontal = 16.dp, vertical = 11.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -464,14 +451,14 @@ fun ApplePillButton(
                 imageVector = icon,
                 contentDescription = null,
                 tint = contentColor,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(17.dp)
             )
-            Spacer(Modifier.width(7.dp))
+            Spacer(Modifier.width(6.dp))
         }
         Text(
             text = text,
             color = contentColor,
-            fontSize = 15.5.sp,
+            fontSize = 14.5.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1
         )
@@ -493,12 +480,12 @@ fun AppleSheetHeader(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = 14.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = cancelText,
-                fontSize = 16.sp,
+                fontSize = 14.5.sp,
                 color = colors.systemBlue,
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
@@ -507,7 +494,7 @@ fun AppleSheetHeader(
             )
             Text(
                 text = title,
-                fontSize = 17.sp,
+                fontSize = 15.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = colors.label,
                 maxLines = 1,
@@ -520,7 +507,7 @@ fun AppleSheetHeader(
             if (confirmText != null && onConfirm != null) {
                 Text(
                     text = confirmText,
-                    fontSize = 16.sp,
+                    fontSize = 14.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = if (confirmEnabled) colors.systemBlue else colors.tertiaryLabel,
                     modifier = Modifier
@@ -529,7 +516,7 @@ fun AppleSheetHeader(
                         .padding(horizontal = 4.dp, vertical = 4.dp)
                 )
             } else {
-                Spacer(Modifier.width(40.dp))
+                Spacer(Modifier.width(36.dp))
             }
         }
         HorizontalDivider(thickness = 0.5.dp, color = colors.separator)
