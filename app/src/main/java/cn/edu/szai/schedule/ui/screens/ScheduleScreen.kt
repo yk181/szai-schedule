@@ -113,24 +113,18 @@ import java.util.Calendar
 
 private val TIME_RAIL_WIDTH = 42.dp
 private val SECTION_HEIGHT = 60.dp
-private val BREAK_BAND_HEIGHT = 18.dp
 
-private fun sectionTopDp(section: Int): Dp {
-    val s = section.coerceAtLeast(1)
-    var offset = SECTION_HEIGHT * (s - 1)
-    if (s > 4) offset += BREAK_BAND_HEIGHT
-    if (s > 8) offset += BREAK_BAND_HEIGHT
-    return offset
-}
+private fun sectionTopDp(section: Int): Dp =
+    SECTION_HEIGHT * (section.coerceAtLeast(1) - 1)
 
 private fun sectionSpanHeightDp(startSection: Int, endSection: Int): Dp {
     val s = startSection.coerceAtLeast(1)
     val e = endSection.coerceAtLeast(s)
-    return (sectionTopDp(e) + SECTION_HEIGHT) - sectionTopDp(s)
+    return SECTION_HEIGHT * (e - s + 1)
 }
 
 private fun totalGridHeightDp(totalSections: Int): Dp =
-    sectionTopDp(totalSections) + SECTION_HEIGHT
+    SECTION_HEIGHT * totalSections
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -691,28 +685,11 @@ private fun WeekGridPage(
                                 )
                             }
                         }
-                        if (sec < totalSections && sec != 4 && sec != 8) {
+                        if (sec < totalSections) {
                             HorizontalDivider(
                                 modifier = Modifier.align(Alignment.BottomCenter),
-                                thickness = 0.5.dp,
-                                color = colors.gridLine
-                            )
-                        }
-                    }
-                    // Synchronized Noon / Evening break micro-band in Time Rail
-                    if ((sec == 4 || sec == 8) && sec < totalSections) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(BREAK_BAND_HEIGHT)
-                                .background(colors.segmentedTrack.copy(alpha = 0.55f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = if (sec == 4) "午休" else "晚间",
-                                fontSize = 8.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = colors.tertiaryLabel
+                                thickness = if (sec == 4 || sec == 8) 0.85.dp else 0.5.dp,
+                                color = if (sec == 4 || sec == 8) colors.separator else colors.gridLine
                             )
                         }
                     }
@@ -728,7 +705,7 @@ private fun WeekGridPage(
             ) {
                 val colWidth: Dp = maxWidth / dayCount
 
-                // 1. Subtle Grid Lines + Tap-to-add Empty Cells + Break Micro-Bands
+                // 1. Clean Seamless Apple Calendar Grid Lines + Tap-to-add Empty Cells
                 Column(modifier = Modifier.fillMaxSize()) {
                     for (sec in 1..totalSections) {
                         Row(
@@ -761,41 +738,14 @@ private fun WeekGridPage(
                                                 .background(colors.gridLine.copy(alpha = 0.65f))
                                         )
                                     }
-                                    if (sec < totalSections && sec != 4 && sec != 8) {
+                                    if (sec < totalSections) {
                                         HorizontalDivider(
                                             modifier = Modifier.align(Alignment.BottomCenter),
-                                            thickness = 0.5.dp,
-                                            color = colors.gridLine
+                                            thickness = if (sec == 4 || sec == 8) 0.85.dp else 0.5.dp,
+                                            color = if (sec == 4 || sec == 8) colors.separator else colors.gridLine
                                         )
                                     }
                                 }
-                            }
-                        }
-
-                        if ((sec == 4 || sec == 8) && sec < totalSections) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(BREAK_BAND_HEIGHT)
-                                    .background(colors.segmentedTrack.copy(alpha = 0.45f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                HorizontalDivider(
-                                    modifier = Modifier.align(Alignment.TopCenter),
-                                    thickness = 0.5.dp,
-                                    color = colors.gridLine
-                                )
-                                Text(
-                                    text = if (sec == 4) "— 午 休 —" else "— 晚 间 课 程 —",
-                                    fontSize = 8.5.sp,
-                                    letterSpacing = 1.sp,
-                                    color = colors.tertiaryLabel
-                                )
-                                HorizontalDivider(
-                                    modifier = Modifier.align(Alignment.BottomCenter),
-                                    thickness = 0.5.dp,
-                                    color = colors.gridLine
-                                )
                             }
                         }
                     }
