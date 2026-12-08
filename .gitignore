@@ -1,0 +1,14 @@
+# Gradle & Build outputs
+.gradle/
+build/
+app/build/
+local.properties
+*.iml
+.idea/
+.DS_Store
+
+# Keep release/update.json tracked, ignore large APK binaries in Git history (APKs live in GitHub Releases)
+*.apk
+*.aab
+*.ap_
+*.part

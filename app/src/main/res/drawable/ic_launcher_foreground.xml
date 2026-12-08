@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Apple-style Calendar Card Shadow Tint -->
+    <path
+        android:fillColor="#14000000"
+        android:pathData="M26,28 L82,28 Q88,28 88,34 L88,80 Q88,86 82,86 L26,86 Q20,86 20,80 L20,34 Q20,28 26,28 Z" />
+
+    <!-- Main White Calendar Card -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M26,26 L82,26 Q88,26 88,32 L88,78 Q88,84 82,84 L26,84 Q20,84 20,78 L20,32 Q20,26 26,26 Z" />
+
+    <!-- Top Apple Blue-to-Emerald Header Strip (SZAI Signature) -->
+    <path android:pathData="M26,26 L82,26 Q88,26 88,32 L88,42 L20,42 L20,32 Q20,26 26,26 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="20"
+                android:startY="26"
+                android:endX="88"
+                android:endY="42"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#007AFF" />
+                <item android:offset="1.0" android:color="#30B050" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Calendar Top Pins -->
+    <path
+        android:fillColor="#E5E5EA"
+        android:pathData="M34,21 L38,21 Q39.5,21 39.5,22.5 L39.5,31.5 Q39.5,33 38,33 L34,33 Q32.5,33 32.5,31.5 L32.5,22.5 Q32.5,21 34,21 Z" />
+    <path
+        android:fillColor="#E5E5EA"
+        android:pathData="M70,21 L74,21 Q75.5,21 75.5,22.5 L75.5,31.5 Q75.5,33 74,33 L70,33 Q68.5,33 68.5,31.5 L68.5,22.5 Q68.5,21 70,21 Z" />
+
+    <!-- Pastel Apple Calendar Schedule Blocks inside -->
+    <!-- Blue block (top-left) -->
+    <path
+        android:fillColor="#E3F1FF"
+        android:pathData="M27,48 L51,48 Q53,48 53,50 L53,61 Q53,63 51,63 L27,63 Q25,63 25,61 L25,50 Q25,48 27,48 Z" />
+    <path
+        android:fillColor="#007AFF"
+        android:pathData="M27,48 L29.5,48 L29.5,63 L27,63 Q25,63 25,61 L25,50 Q25,48 27,48 Z" />
+
+    <!-- Green block (top-right tall) -->
+    <path
+        android:fillColor="#E4F7EA"
+        android:pathData="M59,48 L81,48 Q83,48 83,50 L83,76 Q83,78 81,78 L59,78 Q57,78 57,76 L57,50 Q57,48 59,48 Z" />
+    <path
+        android:fillColor="#34C759"
+        android:pathData="M59,48 L61.5,48 L61.5,78 L59,78 Q57,78 57,76 L57,50 Q57,48 59,48 Z" />
+
+    <!-- Warm Orange block (bottom-left) -->
+    <path
+        android:fillColor="#FFF1DC"
+        android:pathData="M27,67 L51,67 Q53,67 53,69 L53,76 Q53,78 51,78 L27,78 Q25,78 25,76 L25,69 Q25,67 27,67 Z" />
+    <path
+        android:fillColor="#FF9500"
+        android:pathData="M27,67 L29.5,67 L29.5,78 L27,78 Q25,78 25,76 L25,69 Q25,67 27,67 Z" />
+</vector>

@@ -1,0 +1,11 @@
+{
+    "versionCode":  4,
+    "versionName":  "1.0.3",
+    "title":  "发现新版本 v1.0.3",
+    "releaseNotes":  "1. 默认接入 GitHub 云端自动更新源，无需同 Wi-Fi 即可随时检测升级\n2. 内置国内多节点镜像加速与 SHA-256 防篡改校验\n3. 集成苏州农业职业技术学院高清校徽与苹果风 UI",
+    "apkUrl":  "https://github.com/yk181/szai-schedule/releases/download/v1.0.3/szai-schedule-v1.0.3.apk",
+    "sha256":  "fc897b767806a6d6ce28754c84e864bdbc3ea3e1f486eb0819d52d93d98fabe5",
+    "fileSizeBytes":  16765941,
+    "publishedAt":  "2026-12-08",
+    "forceUpdate":  false
+}

@@ -1,0 +1,1186 @@
+package cn.edu.szai.schedule.ui.screens
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccessTime
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import cn.edu.szai.schedule.R
+import cn.edu.szai.schedule.model.AppSettings
+import cn.edu.szai.schedule.model.Course
+import cn.edu.szai.schedule.model.PeriodTime
+import cn.edu.szai.schedule.model.ScheduleDateUtils
+import cn.edu.szai.schedule.model.ScheduleTable
+import cn.edu.szai.schedule.parser.WeekParser
+import cn.edu.szai.schedule.ui.components.ApplePillButton
+import cn.edu.szai.schedule.ui.components.AppleSegmentedControl
+import cn.edu.szai.schedule.ui.components.AppleSheetHeader
+import cn.edu.szai.schedule.ui.theme.AppleTheme
+import cn.edu.szai.schedule.viewmodel.ScheduleUiState
+import cn.edu.szai.schedule.viewmodel.ScheduleViewMode
+import kotlinx.coroutines.launch
+import java.util.Calendar
+
+private val TIME_RAIL_WIDTH = 44.dp
+private val SECTION_HEIGHT = 64.dp
+
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@Composable
+fun ScheduleScreen(
+    uiState: ScheduleUiState,
+    onSelectWeek: (Int) -> Unit,
+    onJumpCurrentWeek: () -> Unit,
+    onSetViewMode: (ScheduleViewMode) -> Unit,
+    onAddCourse: (defaultDay: Int, defaultSection: Int) -> Unit,
+    onClickCourse: (Course) -> Unit,
+    onGoImport: () -> Unit
+) {
+    val colors = AppleTheme.colors
+    val table = uiState.activeSchedule
+    val settings = uiState.settings
+    val scope = rememberCoroutineScope()
+
+    var showWeekPicker by remember { mutableStateOf(false) }
+
+    val totalWeeks = table.totalWeeks.coerceAtLeast(1)
+    val pagerState = rememberPagerState(
+        initialPage = (uiState.selectedWeek - 1).coerceIn(0, totalWeeks - 1),
+        pageCount = { totalWeeks }
+    )
+
+    // Keep ViewModel and Pager cleanly synchronized
+    LaunchedEffect(pagerState.currentPage) {
+        val pageWeek = pagerState.currentPage + 1
+        if (pageWeek != uiState.selectedWeek) {
+            onSelectWeek(pageWeek)
+        }
+    }
+    LaunchedEffect(uiState.selectedWeek, totalWeeks) {
+        val targetPage = (uiState.selectedWeek - 1).coerceIn(0, totalWeeks - 1)
+        if (pagerState.currentPage != targetPage) {
+            pagerState.animateScrollToPage(targetPage)
+        }
+    }
+
+    val weekMonday = remember(table.semesterStartDate, uiState.selectedWeek) {
+        ScheduleDateUtils.dateForWeekAndDay(table.semesterStartDate, uiState.selectedWeek, 1)
+    }
+    val headerMonthLabel = "${weekMonday.get(Calendar.YEAR)}年${weekMonday.get(Calendar.MONTH) + 1}月"
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.background)
+            .statusBarsPadding()
+    ) {
+        // =====================================================================
+        // APPLE NAVIGATION BAR HEADER
+        // =====================================================================
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { showWeekPicker = true }
+                        .padding(end = 6.dp, top = 2.dp, bottom = 2.dp)
+                ) {
+                    Text(
+                        text = "第 ${uiState.selectedWeek} 周",
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.6).sp,
+                        color = colors.label,
+                        style = TextStyle(fontFeatureSettings = "tnum")
+                    )
+                    Spacer(Modifier.width(3.dp))
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = "选择周次",
+                        tint = colors.secondaryLabel,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    if (uiState.selectedWeek == uiState.currentWeek) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(colors.systemGreen.copy(alpha = 0.15f))
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = "本周",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.systemGreen
+                            )
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(colors.systemBlue.copy(alpha = 0.14f))
+                                .clickable { onJumpCurrentWeek() }
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = "回本周",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.systemBlue
+                            )
+                        }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_szai_emblem),
+                        contentDescription = "校徽",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .size(16.dp)
+                            .clip(CircleShape)
+                            .background(Color.White)
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = "$headerMonthLabel · ${table.name}",
+                        fontSize = 12.5.sp,
+                        color = colors.secondaryLabel,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            // Segmented Week / Today toggle
+            AppleSegmentedControl(
+                options = listOf("周", "今日"),
+                selectedIndex = if (uiState.viewMode == ScheduleViewMode.WEEK) 0 else 1,
+                onSelect = { idx ->
+                    onSetViewMode(if (idx == 0) ScheduleViewMode.WEEK else ScheduleViewMode.TODAY)
+                },
+                modifier = Modifier.width(96.dp),
+                height = 31.dp
+            )
+
+            Spacer(Modifier.width(8.dp))
+
+            // Add course button (iOS circular pill)
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(colors.systemBlue.copy(alpha = 0.13f))
+                    .clickable { onAddCourse(uiState.todayDayOfWeek, 1) },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = "添加课程",
+                    tint = colors.systemBlue,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+
+        // =====================================================================
+        // MAIN BODY (WEEK GRID vs TODAY AGENDA)
+        // =====================================================================
+        AnimatedContent(
+            targetState = uiState.viewMode,
+            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            label = "scheduleMode"
+        ) { mode ->
+            when (mode) {
+                ScheduleViewMode.WEEK -> {
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier.fillMaxSize()
+                    ) { pageIndex ->
+                        val weekNum = pageIndex + 1
+                        WeekGridPage(
+                            table = table,
+                            settings = settings,
+                            week = weekNum,
+                            isCurrentWeek = weekNum == uiState.currentWeek,
+                            todayDayOfWeek = uiState.todayDayOfWeek,
+                            currentMinutesOfDay = uiState.currentMinutesOfDay,
+                            onClickCourse = onClickCourse,
+                            onTapEmptySlot = { day, section -> onAddCourse(day, section) }
+                        )
+                    }
+                }
+                ScheduleViewMode.TODAY -> {
+                    TodayAgendaView(
+                        table = table,
+                        settings = settings,
+                        selectedWeek = uiState.selectedWeek,
+                        currentWeek = uiState.currentWeek,
+                        todayDayOfWeek = uiState.todayDayOfWeek,
+                        currentMinutesOfDay = uiState.currentMinutesOfDay,
+                        onClickCourse = onClickCourse,
+                        onGoImport = onGoImport
+                    )
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // WEEK PICKER BOTTOM SHEET
+    // =========================================================================
+    if (showWeekPicker) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showWeekPicker = false },
+            sheetState = sheetState,
+            containerColor = colors.background,
+            dragHandle = null
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 28.dp)
+            ) {
+                AppleSheetHeader(
+                    title = "切换教学周",
+                    cancelText = "关闭",
+                    confirmText = "回到第${uiState.currentWeek}周",
+                    onCancel = { showWeekPicker = false },
+                    onConfirm = {
+                        showWeekPicker = false
+                        scope.launch {
+                            onJumpCurrentWeek()
+                        }
+                    }
+                )
+                Spacer(Modifier.height(14.dp))
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(5),
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.height(230.dp)
+                ) {
+                    items((1..totalWeeks).toList()) { w ->
+                        val isSelected = w == uiState.selectedWeek
+                        val isCur = w == uiState.currentWeek
+                        val weekCourseCount = table.courses.count { it.isInWeek(w) }
+                        Box(
+                            modifier = Modifier
+                                .height(46.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    when {
+                                        isSelected -> colors.systemBlue
+                                        else -> colors.secondaryBackground
+                                    }
+                                )
+                                .border(
+                                    width = if (isCur && !isSelected) 1.2.dp else 0.5.dp,
+                                    color = if (isCur && !isSelected) colors.systemRed else colors.separator.copy(alpha = 0.4f),
+                                    shape = RoundedCornerShape(12.dp)
+                                )
+                                .clickable {
+                                    onSelectWeek(w)
+                                    showWeekPicker = false
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = "第${w}周",
+                                    fontSize = 13.sp,
+                                    fontWeight = if (isSelected || isCur) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (isSelected) Color.White else colors.label,
+                                    style = TextStyle(fontFeatureSettings = "tnum")
+                                )
+                                Text(
+                                    text = if (isCur) "本周" else "${weekCourseCount}节",
+                                    fontSize = 9.5.sp,
+                                    color = when {
+                                        isSelected -> Color.White.copy(alpha = 0.85f)
+                                        isCur -> colors.systemRed
+                                        else -> colors.secondaryLabel
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeekGridPage(
+    table: ScheduleTable,
+    settings: AppSettings,
+    week: Int,
+    isCurrentWeek: Boolean,
+    todayDayOfWeek: Int,
+    currentMinutesOfDay: Int,
+    onClickCourse: (Course) -> Unit,
+    onTapEmptySlot: (day: Int, section: Int) -> Unit
+) {
+    val colors = AppleTheme.colors
+    val dayCount = if (settings.showWeekend) 7 else 5
+    val totalSections = settings.dailySections.coerceIn(8, 12)
+    val todayCal = remember { Calendar.getInstance() }
+    val mondayCal = remember(table.semesterStartDate, week) {
+        ScheduleDateUtils.dateForWeekAndDay(table.semesterStartDate, week, 1)
+    }
+    val monthNumber = mondayCal.get(Calendar.MONTH) + 1
+
+    // Partition courses into current week vs non-current week
+    val activeCourses = remember(table.courses, week, dayCount) {
+        table.courses.filter { it.dayOfWeek <= dayCount && it.isInWeek(week) }
+    }
+    val ghostCourses = remember(table.courses, week, dayCount, settings.showNonCurrentWeek) {
+        if (!settings.showNonCurrentWeek) emptyList()
+        else table.courses.filter { c ->
+            c.dayOfWeek <= dayCount && !c.isInWeek(week) && activeCourses.none { act ->
+                act.dayOfWeek == c.dayOfWeek &&
+                    act.startSection <= c.endSection &&
+                    act.endSection >= c.startSection
+            }
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        // =====================================================================
+        // STICKY APPLE CALENDAR WEEKDAY HEADER STRIP
+        // =====================================================================
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(colors.secondaryBackground)
+                .padding(top = 6.dp, bottom = 7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Left month label in gutter
+            Column(
+                modifier = Modifier.width(TIME_RAIL_WIDTH),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = "${monthNumber}月",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.secondaryLabel,
+                    style = TextStyle(fontFeatureSettings = "tnum")
+                )
+            }
+
+            for (day in 1..dayCount) {
+                val dateCal = remember(table.semesterStartDate, week, day) {
+                    ScheduleDateUtils.dateForWeekAndDay(table.semesterStartDate, week, day)
+                }
+                val isToday = ScheduleDateUtils.isSameDay(dateCal, todayCal)
+                val dayNum = dateCal.get(Calendar.DAY_OF_MONTH)
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = ScheduleDateUtils.dayOfWeekShortLabel(day),
+                        fontSize = 11.sp,
+                        fontWeight = if (isToday) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (isToday) colors.systemRed else colors.secondaryLabel
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clip(CircleShape)
+                            .background(if (isToday) colors.systemRed else Color.Transparent),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "$dayNum",
+                            fontSize = 12.5.sp,
+                            fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isToday) Color.White else colors.label,
+                            style = TextStyle(fontFeatureSettings = "tnum")
+                        )
+                    }
+                }
+            }
+        }
+
+        HorizontalDivider(thickness = 0.5.dp, color = colors.separator)
+
+        // =====================================================================
+        // SCROLLABLE TIMETABLE GRID
+        // =====================================================================
+        val scrollState = rememberScrollState()
+        val totalGridHeight = SECTION_HEIGHT * totalSections
+
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(scrollState)
+                .padding(bottom = 96.dp) // Clearance for floating Apple Tab Bar
+        ) {
+            // Left Period / Time Rail
+            Column(
+                modifier = Modifier
+                    .width(TIME_RAIL_WIDTH)
+                    .height(totalGridHeight)
+                    .background(colors.secondaryBackground.copy(alpha = 0.65f))
+            ) {
+                for (sec in 1..totalSections) {
+                    val period = settings.periodTimes.firstOrNull { it.section == sec }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(SECTION_HEIGHT),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = "$sec",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.label,
+                                style = TextStyle(fontFeatureSettings = "tnum")
+                            )
+                            if (period != null) {
+                                Text(
+                                    text = period.startTime,
+                                    fontSize = 9.sp,
+                                    color = colors.secondaryLabel,
+                                    style = TextStyle(fontFeatureSettings = "tnum")
+                                )
+                                Text(
+                                    text = period.endTime,
+                                    fontSize = 8.5.sp,
+                                    color = colors.tertiaryLabel,
+                                    style = TextStyle(fontFeatureSettings = "tnum")
+                                )
+                            }
+                        }
+                        if (sec < totalSections) {
+                            HorizontalDivider(
+                                modifier = Modifier.align(Alignment.BottomCenter),
+                                thickness = if (sec == 4 || sec == 8) 1.dp else 0.5.dp,
+                                color = if (sec == 4 || sec == 8) colors.separator else colors.gridLine
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Right Day Columns + Overlaid Apple Course Cards
+            BoxWithConstraints(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(totalGridHeight)
+                    .background(colors.background)
+            ) {
+                val colWidth: Dp = maxWidth / dayCount
+
+                // 1. Subtle Grid Lines + Tap-to-add Empty Cells
+                Column(modifier = Modifier.fillMaxSize()) {
+                    for (sec in 1..totalSections) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(SECTION_HEIGHT)
+                        ) {
+                            for (day in 1..dayCount) {
+                                val isTodayCol = isCurrentWeek && day == todayDayOfWeek
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .background(
+                                            if (isTodayCol) colors.systemBlue.copy(alpha = if (colors.isDark) 0.05f else 0.03f)
+                                            else Color.Transparent
+                                        )
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null
+                                        ) { onTapEmptySlot(day, sec) }
+                                ) {
+                                    // Right vertical hairline
+                                    if (day < dayCount) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.CenterEnd)
+                                                .width(0.5.dp)
+                                                .fillMaxHeight()
+                                                .background(colors.gridLine)
+                                        )
+                                    }
+                                    // Bottom horizontal hairline (slightly stronger at Noon & Evening split)
+                                    HorizontalDivider(
+                                        modifier = Modifier.align(Alignment.BottomCenter),
+                                        thickness = if (sec == 4 || sec == 8) 1.dp else 0.5.dp,
+                                        color = if (sec == 4 || sec == 8) colors.separator else colors.gridLine
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 2. Non-current-week Ghost Course Cards
+                ghostCourses.forEach { course ->
+                    val startClamped = course.startSection.coerceIn(1, totalSections)
+                    val endClamped = course.endSection.coerceIn(startClamped, totalSections)
+                    val topOffset = SECTION_HEIGHT * (startClamped - 1)
+                    val cardHeight = SECTION_HEIGHT * (endClamped - startClamped + 1)
+                    val leftOffset = colWidth * (course.dayOfWeek - 1)
+
+                    AppleCourseCard(
+                        course = course,
+                        isGhost = true,
+                        conflictCount = 0,
+                        modifier = Modifier
+                            .offset(x = leftOffset, y = topOffset)
+                            .width(colWidth)
+                            .height(cardHeight)
+                            .padding(horizontal = 2.dp, vertical = 2.dp),
+                        onClick = { onClickCourse(course) }
+                    )
+                }
+
+                // 3. Active Current-Week Course Cards (with overlap count badge)
+                val renderedSlots = mutableSetOf<String>()
+                activeCourses.forEach { course ->
+                    val slotKey = "${course.dayOfWeek}-${course.startSection}"
+                    if (slotKey in renderedSlots) return@forEach
+                    renderedSlots.add(slotKey)
+
+                    val overlapping = activeCourses.count {
+                        it.dayOfWeek == course.dayOfWeek &&
+                            it.startSection <= course.endSection &&
+                            it.endSection >= course.startSection
+                    } - 1
+
+                    val startClamped = course.startSection.coerceIn(1, totalSections)
+                    val endClamped = course.endSection.coerceIn(startClamped, totalSections)
+                    val topOffset = SECTION_HEIGHT * (startClamped - 1)
+                    val cardHeight = SECTION_HEIGHT * (endClamped - startClamped + 1)
+                    val leftOffset = colWidth * (course.dayOfWeek - 1)
+
+                    AppleCourseCard(
+                        course = course,
+                        isGhost = false,
+                        conflictCount = overlapping.coerceAtLeast(0),
+                        modifier = Modifier
+                            .offset(x = leftOffset, y = topOffset)
+                            .width(colWidth)
+                            .height(cardHeight)
+                            .padding(horizontal = 2.dp, vertical = 2.dp),
+                        onClick = { onClickCourse(course) }
+                    )
+                }
+
+                // 4. Live Apple Calendar Red Current-Time Indicator Line
+                if (isCurrentWeek && todayDayOfWeek <= dayCount) {
+                    val timeOffsetDp = computeTimeIndicatorOffsetDp(
+                        minutesOfDay = currentMinutesOfDay,
+                        periods = settings.periodTimes.take(totalSections),
+                        sectionHeight = SECTION_HEIGHT
+                    )
+                    if (timeOffsetDp != null) {
+                        val todayX = colWidth * (todayDayOfWeek - 1)
+                        Row(
+                            modifier = Modifier
+                                .offset(x = todayX - 3.dp, y = timeOffsetDp - 3.dp)
+                                .width(colWidth + 3.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.systemRed)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(1.5.dp)
+                                    .background(colors.systemRed)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Iconic Apple Calendar event block: soft pastel fill + 3dp saturated vertical accent pill + crisp typography. */
+@Composable
+private fun AppleCourseCard(
+    course: Course,
+    isGhost: Boolean,
+    conflictCount: Int,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val colors = AppleTheme.colors
+    val palette = colors.coursePalettes[course.colorIndex.mod(colors.coursePalettes.size)]
+
+    val bg = if (isGhost) colors.ghostFill else palette.container
+    val barColor = if (isGhost) colors.ghostText.copy(alpha = 0.45f) else palette.accent
+    val titleColor = if (isGhost) colors.ghostText else palette.onContainer
+    val subColor = if (isGhost) colors.ghostText.copy(alpha = 0.78f) else palette.subText
+    val borderColor = if (isGhost) colors.separator.copy(alpha = 0.4f) else palette.border
+
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(9.dp))
+            .background(bg)
+            .border(0.6.dp, borderColor, RoundedCornerShape(9.dp))
+            .clickable(onClick = onClick)
+    ) {
+        // Left Apple Calendar Vertical Accent Bar
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .fillMaxHeight()
+                .padding(vertical = 4.dp, horizontal = 3.dp)
+                .width(3.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(barColor)
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = 8.5.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column {
+                if (isGhost) {
+                    Text(
+                        text = "非本周",
+                        fontSize = 8.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.ghostText,
+                        maxLines = 1
+                    )
+                }
+                Text(
+                    text = course.name,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = titleColor,
+                    lineHeight = 14.sp,
+                    maxLines = if (course.spanCount() >= 2) 3 else 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Column {
+                if (course.location.isNotBlank()) {
+                    Text(
+                        text = "@${course.location}",
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = subColor,
+                        lineHeight = 11.5.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (course.spanCount() >= 2 && course.teacher.isNotBlank() && !isGhost) {
+                    Text(
+                        text = course.teacher,
+                        fontSize = 9.sp,
+                        color = subColor.copy(alpha = 0.85f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        if (conflictCount > 0 && !isGhost) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(3.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(palette.accent)
+                    .padding(horizontal = 4.dp, vertical = 1.dp)
+            ) {
+                Text(
+                    text = "+$conflictCount",
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+            }
+        }
+    }
+}
+
+private fun computeTimeIndicatorOffsetDp(
+    minutesOfDay: Int,
+    periods: List<PeriodTime>,
+    sectionHeight: Dp
+): Dp? {
+    if (periods.isEmpty()) return null
+    val firstStart = periods.first().startMinutes()
+    val lastEnd = periods.last().endMinutes()
+    if (minutesOfDay < firstStart - 20 || minutesOfDay > lastEnd + 20) return null
+
+    for (i in periods.indices) {
+        val p = periods[i]
+        val start = p.startMinutes()
+        val end = p.endMinutes().coerceAtLeast(start + 1)
+        if (minutesOfDay in start..end) {
+            val frac = (minutesOfDay - start).toFloat() / (end - start).toFloat()
+            return sectionHeight * (i + frac)
+        }
+        if (i + 1 < periods.size) {
+            val nextStart = periods[i + 1].startMinutes()
+            if (minutesOfDay in end until nextStart) {
+                return sectionHeight * (i + 1)
+            }
+        }
+    }
+    return if (minutesOfDay < firstStart) 2.dp else sectionHeight * periods.size - 2.dp
+}
+
+// =============================================================================
+// TODAY / AGENDA VIEW (APPLE CALENDAR DAY EXPERIENCE)
+// =============================================================================
+
+@Composable
+private fun TodayAgendaView(
+    table: ScheduleTable,
+    settings: AppSettings,
+    selectedWeek: Int,
+    currentWeek: Int,
+    todayDayOfWeek: Int,
+    currentMinutesOfDay: Int,
+    onClickCourse: (Course) -> Unit,
+    onGoImport: () -> Unit
+) {
+    val colors = AppleTheme.colors
+    var selectedDay by remember(selectedWeek) { mutableIntStateOf(todayDayOfWeek) }
+    val todayCal = remember { Calendar.getInstance() }
+
+    val dayCourses = remember(table.courses, selectedWeek, selectedDay) {
+        table.courses
+            .filter { it.dayOfWeek == selectedDay && it.isInWeek(selectedWeek) }
+            .sortedBy { it.startSection }
+    }
+
+    val isViewingToday = selectedWeek == currentWeek && selectedDay == todayDayOfWeek
+
+    // Compute live Next-Class / In-Progress Hero Status
+    val heroStatus = remember(dayCourses, isViewingToday, currentMinutesOfDay, settings.periodTimes) {
+        if (!isViewingToday) {
+            "第${selectedWeek}周 · ${ScheduleDateUtils.dayOfWeekFullLabel(selectedDay)} 共 ${dayCourses.size} 门课程"
+        } else if (dayCourses.isEmpty()) {
+            "今日无排课，自由安排学习与生活"
+        } else {
+            val ongoing = dayCourses.firstOrNull { c ->
+                val s = settings.periodTimes.firstOrNull { it.section == c.startSection }?.startMinutes() ?: 0
+                val e = settings.periodTimes.firstOrNull { it.section == c.endSection }?.endMinutes() ?: 0
+                currentMinutesOfDay in s..e
+            }
+            if (ongoing != null) {
+                val endMin = settings.periodTimes.firstOrNull { it.section == ongoing.endSection }?.endMinutes() ?: currentMinutesOfDay
+                val remain = (endMin - currentMinutesOfDay).coerceAtLeast(1)
+                "正在上课：${ongoing.name}（距下课 ${remain} 分钟）"
+            } else {
+                val next = dayCourses.firstOrNull { c ->
+                    val s = settings.periodTimes.firstOrNull { it.section == c.startSection }?.startMinutes() ?: 0
+                    s > currentMinutesOfDay
+                }
+                if (next != null) {
+                    val startMin = settings.periodTimes.firstOrNull { it.section == next.startSection }?.startMinutes() ?: currentMinutesOfDay
+                    val diff = startMin - currentMinutesOfDay
+                    val timeHint = if (diff >= 60) "${diff / 60}小时${diff % 60}分钟" else "${diff}分钟"
+                    val roomHint = if (next.location.isNotBlank()) " · ${next.location}" else ""
+                    "距离下一节《${next.name}》还有 $timeHint$roomHint"
+                } else {
+                    "今日全部课程已结束，辛苦啦"
+                }
+            }
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 104.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // 1. Apple Glass Hero Summary Card
+        item {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(
+                        Brush.linearGradient(
+                            colors = if (colors.isDark) {
+                                listOf(Color(0xFF1A2940), Color(0xFF152924))
+                            } else {
+                                listOf(Color(0xFF007AFF), Color(0xFF2CB565))
+                            }
+                        )
+                    )
+                    .padding(18.dp)
+            ) {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(Color.White)
+                                .padding(1.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.ic_szai_emblem),
+                                contentDescription = "校徽",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(CircleShape)
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "${settings.schoolName} · 第${selectedWeek}周",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color.White.copy(alpha = 0.92f)
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = heroStatus,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        lineHeight = 23.sp
+                    )
+                }
+            }
+        }
+
+        // 2. Horizontal 7-Day Selector Strip
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(colors.secondaryBackground)
+                    .padding(horizontal = 6.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                for (day in 1..7) {
+                    val dateCal = ScheduleDateUtils.dateForWeekAndDay(table.semesterStartDate, selectedWeek, day)
+                    val isToday = ScheduleDateUtils.isSameDay(dateCal, todayCal)
+                    val isSelected = day == selectedDay
+                    val hasClass = table.courses.any { it.dayOfWeek == day && it.isInWeek(selectedWeek) }
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                if (isSelected) colors.systemBlue.copy(alpha = 0.12f) else Color.Transparent
+                            )
+                            .clickable { selectedDay = day }
+                            .padding(vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = ScheduleDateUtils.dayOfWeekShortLabel(day).removePrefix("周"),
+                            fontSize = 11.sp,
+                            color = if (isSelected) colors.systemBlue else colors.secondaryLabel
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    when {
+                                        isToday -> colors.systemRed
+                                        isSelected -> colors.systemBlue
+                                        else -> Color.Transparent
+                                    }
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "${dateCal.get(Calendar.DAY_OF_MONTH)}",
+                                fontSize = 13.sp,
+                                fontWeight = if (isToday || isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isToday || isSelected) Color.White else colors.label,
+                                style = TextStyle(fontFeatureSettings = "tnum")
+                            )
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(4.5.dp)
+                                .clip(CircleShape)
+                                .background(if (hasClass) colors.systemBlue else Color.Transparent)
+                        )
+                    }
+                }
+            }
+        }
+
+        // 3. Agenda Timeline Course Cards
+        if (dayCourses.isEmpty()) {
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(colors.secondaryBackground)
+                        .padding(vertical = 42.dp, horizontal = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "这一天暂无课程",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.label
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = if (table.courses.isEmpty()) "你可以从苏州农职院教务系统一键导入全学期课表" else "享受轻松自由的课余时间吧",
+                        fontSize = 13.5.sp,
+                        color = colors.secondaryLabel,
+                        textAlign = TextAlign.Center
+                    )
+                    if (table.courses.isEmpty()) {
+                        Spacer(Modifier.height(16.dp))
+                        ApplePillButton(
+                            text = "前往教务系统导入",
+                            icon = Icons.Rounded.CloudDownload,
+                            onClick = onGoImport
+                        )
+                    }
+                }
+            }
+        } else {
+            items(dayCourses, key = { it.id }) { course ->
+                val palette = colors.coursePalettes[course.colorIndex.mod(colors.coursePalettes.size)]
+                val startP = settings.periodTimes.firstOrNull { it.section == course.startSection }
+                val endP = settings.periodTimes.firstOrNull { it.section == course.endSection }
+                val timeText = if (startP != null && endP != null) {
+                    "${startP.startTime} - ${endP.endTime}"
+                } else {
+                    "第 ${course.startSection}-${course.endSection} 节"
+                }
+
+                val statusBadge: Pair<String, Color>? = if (isViewingToday && startP != null && endP != null) {
+                    when {
+                        currentMinutesOfDay in startP.startMinutes()..endP.endMinutes() -> "上课中" to colors.systemGreen
+                        currentMinutesOfDay > endP.endMinutes() -> "已结束" to colors.secondaryLabel
+                        else -> null
+                    }
+                } else null
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(colors.secondaryBackground)
+                        .border(0.5.dp, colors.separator.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
+                        .clickable { onClickCourse(course) }
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Accent Color Vertical Pill
+                    Box(
+                        modifier = Modifier
+                            .width(4.5.dp)
+                            .height(58.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(palette.accent)
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = course.name,
+                                fontSize = 16.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.label,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            if (statusBadge != null) {
+                                Spacer(Modifier.width(8.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(statusBadge.second.copy(alpha = 0.14f))
+                                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = statusBadge.first,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = statusBadge.second
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AccessTime,
+                                    contentDescription = null,
+                                    tint = palette.accent,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = "$timeText（第${course.startSection}-${course.endSection}节）",
+                                    fontSize = 12.5.sp,
+                                    color = colors.secondaryLabel,
+                                    style = TextStyle(fontFeatureSettings = "tnum")
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (course.location.isNotBlank()) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.LocationOn,
+                                        contentDescription = null,
+                                        tint = colors.secondaryLabel,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(Modifier.width(3.dp))
+                                    Text(
+                                        text = course.location,
+                                        fontSize = 12.5.sp,
+                                        color = colors.secondaryLabel,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            if (course.teacher.isNotBlank()) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Person,
+                                        contentDescription = null,
+                                        tint = colors.secondaryLabel,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(Modifier.width(3.dp))
+                                    Text(
+                                        text = course.teacher,
+                                        fontSize = 12.5.sp,
+                                        color = colors.secondaryLabel
+                                    )
+                                }
+                            }
+                            Text(
+                                text = WeekParser.formatWeeks(course.weeks),
+                                fontSize = 11.5.sp,
+                                color = colors.tertiaryLabel
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
