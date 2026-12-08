@@ -98,8 +98,13 @@ try {
     git push origin main
 
     Write-Host "[3/4] 正在发布 GitHub Release $Tag 并上传 APK 与更新清单..." -ForegroundColor Cyan
-    $existing = gh release view $Tag --repo $Repo 2>&1
-    if ($LASTEXITCODE -eq 0) {
+    $prevPref = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    gh release view $Tag --repo $Repo *> $null
+    $releaseExists = ($LASTEXITCODE -eq 0)
+    $ErrorActionPreference = $prevPref
+
+    if ($releaseExists) {
         gh release upload $Tag $ReleaseApkPath $UpdateJsonPath --repo $Repo --clobber
         gh release edit $Tag --repo $Repo --title "苏农课表 $Tag" --notes $Notes
     } else {
