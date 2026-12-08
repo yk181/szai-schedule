@@ -1,6 +1,8 @@
 package cn.edu.szai.schedule
 
+import android.Manifest
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -33,18 +36,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import cn.edu.szai.schedule.model.CountdownEvent
 import cn.edu.szai.schedule.model.Course
 import cn.edu.szai.schedule.model.ThemeMode
+import cn.edu.szai.schedule.reminder.ClassReminderScheduler
 import cn.edu.szai.schedule.ui.components.AppleFloatingTabBar
 import cn.edu.szai.schedule.ui.components.AppleToastBanner
+import cn.edu.szai.schedule.ui.components.LocalHapticsEnabled
+import cn.edu.szai.schedule.ui.screens.ConflictCoursesSheet
+import cn.edu.szai.schedule.ui.screens.CountdownEditSheet
 import cn.edu.szai.schedule.ui.screens.CourseDetailSheet
 import cn.edu.szai.schedule.ui.screens.CourseEditSheet
+import cn.edu.szai.schedule.ui.screens.CourseSearchSheet
 import cn.edu.szai.schedule.ui.screens.EduWebViewImportScreen
 import cn.edu.szai.schedule.ui.screens.ImportHubScreen
 import cn.edu.szai.schedule.ui.screens.ImportPreviewSheet
 import cn.edu.szai.schedule.ui.screens.ScheduleScreen
 import cn.edu.szai.schedule.ui.screens.SettingsScreen
 import cn.edu.szai.schedule.ui.screens.SoftwareUpdateSheet
+import cn.edu.szai.schedule.ui.screens.WallpaperCustomizeSheet
 import cn.edu.szai.schedule.ui.theme.SzaiAppleTheme
 import cn.edu.szai.schedule.update.AppUpdateManager
 import cn.edu.szai.schedule.viewmodel.MainTab
@@ -83,23 +93,33 @@ class MainActivity : ComponentActivity() {
             }
 
             SzaiAppleTheme(themeMode = uiState.settings.themeMode) {
-                SzaiScheduleRoot(viewModel = vm)
+                CompositionLocalProvider(
+                    LocalHapticsEnabled provides uiState.settings.hapticFeedbackEnabled
+                ) {
+                    SzaiScheduleRoot(viewModel = vm, isDarkTheme = isDark)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun SzaiScheduleRoot(viewModel: ScheduleViewModel) {
+private fun SzaiScheduleRoot(viewModel: ScheduleViewModel, isDarkTheme: Boolean) {
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
 
     // Modal states
     var detailCourse by remember { mutableStateOf<Course?>(null) }
+    var conflictCourses by remember { mutableStateOf<List<Course>?>(null) }
     var showEditSheet by remember { mutableStateOf(false) }
     var editingCourse by remember { mutableStateOf<Course?>(null) }
     var editDefaultDay by remember { mutableIntStateOf(1) }
     var editDefaultSection by remember { mutableIntStateOf(1) }
+    var showSearchSheet by remember { mutableStateOf(false) }
+    var showWallpaperSheet by remember { mutableStateOf(false) }
+    var showCountdownSheet by remember { mutableStateOf(false) }
+    var editingCountdown by remember { mutableStateOf<CountdownEvent?>(null) }
+    var pendingReminderAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     // Fullscreen WebView academic portal state
     var activeWebPortal by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -162,6 +182,36 @@ private fun SzaiScheduleRoot(viewModel: ScheduleViewModel) {
         }
     }
 
+    val wallpaperPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.saveWallpaperFromUri(uri)
+        }
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            pendingReminderAction?.invoke()
+        } else {
+            viewModel.showToast("未授予通知权限，无法弹出上课提醒")
+        }
+        pendingReminderAction = null
+    }
+
+    val runWithNotificationPermission: (() -> Unit) -> Unit = { action ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !ClassReminderScheduler.hasNotificationPermission(context)
+        ) {
+            pendingReminderAction = action
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            action()
+        }
+    }
+
     // Auto-dismiss Dynamic Island toast banner
     LaunchedEffect(uiState.toastMessage) {
         if (uiState.toastMessage != null) {
@@ -189,8 +239,22 @@ private fun SzaiScheduleRoot(viewModel: ScheduleViewModel) {
                         editDefaultSection = section
                         showEditSheet = true
                     },
-                    onClickCourse = { course ->
-                        detailCourse = course
+                    onClickCourseSlot = { courses ->
+                        if (courses.size > 1) {
+                            conflictCourses = courses
+                        } else {
+                            detailCourse = courses.firstOrNull()
+                        }
+                    },
+                    onOpenSearch = { showSearchSheet = true },
+                    onExportWeekImage = { viewModel.exportSelectedWeekImage(isDarkTheme) },
+                    onAddCountdown = {
+                        editingCountdown = null
+                        showCountdownSheet = true
+                    },
+                    onEditCountdown = { ev ->
+                        editingCountdown = ev
+                        showCountdownSheet = true
                     },
                     onGoImport = { viewModel.selectTab(MainTab.IMPORT) }
                 )
@@ -233,6 +297,23 @@ private fun SzaiScheduleRoot(viewModel: ScheduleViewModel) {
                     onToggleShowNonCurrentWeek = { enabled ->
                         viewModel.updateSettings { it.copy(showNonCurrentWeek = enabled) }
                     },
+                    onToggleHaptics = { enabled ->
+                        viewModel.updateSettings { it.copy(hapticFeedbackEnabled = enabled) }
+                    },
+                    onOpenWallpaperSheet = { showWallpaperSheet = true },
+                    onToggleReminder = { enabled ->
+                        if (enabled) {
+                            runWithNotificationPermission { viewModel.setReminderEnabled(true) }
+                        } else {
+                            viewModel.setReminderEnabled(false)
+                        }
+                    },
+                    onChangeReminderLead = viewModel::setReminderLeadMinutes,
+                    onToggleReminderOnlyFirst = viewModel::setReminderOnlyFirstClass,
+                    onSendTestReminder = {
+                        runWithNotificationPermission { viewModel.sendTestReminder() }
+                    },
+                    onExportWeekImage = { viewModel.exportSelectedWeekImage(isDarkTheme) },
                     onExportIcs = {
                         exportIcsLauncher.launch("苏农课表_${uiState.activeSchedule.name}.ics")
                     },
@@ -341,6 +422,70 @@ private fun SzaiScheduleRoot(viewModel: ScheduleViewModel) {
             onConfirmImport = { selected, mode, newName ->
                 activeWebPortal = null
                 viewModel.confirmImport(selected, mode, newName)
+            }
+        )
+    }
+
+    // Overlapping / Conflict Courses Picker Sheet
+    conflictCourses?.let { list ->
+        ConflictCoursesSheet(
+            courses = list,
+            onDismiss = { conflictCourses = null },
+            onSelectCourse = { chosen ->
+                conflictCourses = null
+                detailCourse = chosen
+            }
+        )
+    }
+
+    // Course Search Sheet
+    if (showSearchSheet) {
+        CourseSearchSheet(
+            courses = uiState.activeSchedule.courses,
+            onDismiss = { showSearchSheet = false },
+            onSelectCourse = { chosen ->
+                showSearchSheet = false
+                detailCourse = chosen
+            }
+        )
+    }
+
+    // Countdown Add / Edit Sheet
+    if (showCountdownSheet) {
+        CountdownEditSheet(
+            initialEvent = editingCountdown,
+            onDismiss = {
+                showCountdownSheet = false
+                editingCountdown = null
+            },
+            onSave = { ev ->
+                viewModel.saveCountdown(ev)
+                showCountdownSheet = false
+                editingCountdown = null
+            },
+            onDelete = { id ->
+                viewModel.deleteCountdown(id)
+                showCountdownSheet = false
+                editingCountdown = null
+            }
+        )
+    }
+
+    // Liquid Glass Wallpaper Customization Sheet
+    if (showWallpaperSheet) {
+        WallpaperCustomizeSheet(
+            settings = uiState.settings,
+            onDismiss = { showWallpaperSheet = false },
+            onPickWallpaper = { wallpaperPickerLauncher.launch(arrayOf("image/*")) },
+            onClearWallpaper = { viewModel.clearWallpaper() },
+            onUpdateGlassParams = { blur, scrim, cardAlpha ->
+                viewModel.updateSettings {
+                    it.copy(
+                        backgroundBlurDp = blur,
+                        backgroundScrimAlpha = scrim,
+                        courseCardAlpha = cardAlpha
+                    )
+                }
             }
         )
     }

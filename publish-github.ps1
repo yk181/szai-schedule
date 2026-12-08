@@ -50,12 +50,12 @@ if ($VersionName -ne "" -or $VersionCode -gt 0) {
 Push-Location $ProjectRoot
 try {
     if (-not $SkipBuild) {
-        Write-Host "[1/4] 正在运行单元测试并编译 APK..." -ForegroundColor Cyan
-        & $GradleBat testDebugUnitTest assembleDebug
+        Write-Host "[1/4] 正在运行单元测试并编译 R8 瘦身版 Release APK..." -ForegroundColor Cyan
+        & $GradleBat testDebugUnitTest assembleRelease
         if ($LASTEXITCODE -ne 0) { throw "Gradle 测试或编译失败。" }
     }
 
-    $BuiltApk = Join-Path $ProjectRoot "app\build\outputs\apk\debug\app-debug.apk"
+    $BuiltApk = Join-Path $ProjectRoot "app\build\outputs\apk\release\app-release.apk"
     if (-not (Test-Path $BuiltApk)) { throw "未找到 APK：$BuiltApk" }
 
     # 3. Prepare release/update.json & APK

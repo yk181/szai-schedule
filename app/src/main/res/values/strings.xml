@@ -3,4 +3,6 @@
     <string name="app_name">苏农课表</string>
     <string name="widget_today_label">苏农今日课表</string>
     <string name="widget_description">快速查看苏州农业职业技术学院今日课程安排</string>
+    <string name="widget_next_label">苏农下节课提醒</string>
+    <string name="widget_next_description">在桌面紧凑卡片上实时显示下一节课程与教室</string>
 </resources>

@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DarkMode
@@ -35,12 +36,18 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.Weekend
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -72,6 +79,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.edu.szai.schedule.BuildConfig
 import cn.edu.szai.schedule.R
+import cn.edu.szai.schedule.model.DefaultSzaiData
 import cn.edu.szai.schedule.model.PeriodTime
 import cn.edu.szai.schedule.model.ScheduleDateUtils
 import cn.edu.szai.schedule.model.ScheduleTable
@@ -102,6 +110,13 @@ fun SettingsScreen(
     onSetThemeMode: (ThemeMode) -> Unit,
     onToggleShowWeekend: (Boolean) -> Unit,
     onToggleShowNonCurrentWeek: (Boolean) -> Unit,
+    onToggleHaptics: (Boolean) -> Unit,
+    onOpenWallpaperSheet: () -> Unit,
+    onToggleReminder: (Boolean) -> Unit,
+    onChangeReminderLead: (Int) -> Unit,
+    onToggleReminderOnlyFirst: (Boolean) -> Unit,
+    onSendTestReminder: () -> Unit,
+    onExportWeekImage: () -> Unit,
     onExportIcs: () -> Unit,
     onExportJson: () -> Unit,
     onClearActiveCourses: () -> Unit,
@@ -243,6 +258,63 @@ fun SettingsScreen(
             }
         }
 
+        // Class Reminder Section
+        item {
+            AppleInsetGroupedSection(
+                header = "上课前定时提醒",
+                footer = "纯本地离线闹钟调度，课前准时弹出通知显示课程名与教室位置，支持重启手机后自动恢复。"
+            ) {
+                AppleSettingsRow(
+                    title = "开启上课前提醒",
+                    subtitle = if (settings.reminderEnabled) "已开启 · 课前 ${settings.reminderLeadMinutes} 分钟提醒" else "关闭状态",
+                    icon = Icons.Rounded.NotificationsActive,
+                    iconBgColor = colors.systemRed,
+                    showChevron = false,
+                    showDivider = true,
+                    trailing = {
+                        AppleSwitch(
+                            checked = settings.reminderEnabled,
+                            onCheckedChange = onToggleReminder
+                        )
+                    }
+                )
+                AppleSettingsRow(
+                    title = "提前提醒时间",
+                    valueText = "课前 ${settings.reminderLeadMinutes} 分钟",
+                    icon = Icons.Rounded.Timer,
+                    iconBgColor = colors.systemOrange,
+                    showDivider = true,
+                    onClick = {
+                        val opts = listOf(5, 10, 15, 20, 30)
+                        val next = opts.firstOrNull { it > settings.reminderLeadMinutes } ?: opts.first()
+                        onChangeReminderLead(next)
+                    }
+                )
+                AppleSettingsRow(
+                    title = "仅提醒每天第一节（早八模式）",
+                    subtitle = "避免白天多节课频繁弹窗，只提醒当日首节课",
+                    icon = Icons.Rounded.WbSunny,
+                    iconBgColor = colors.systemGreen,
+                    showChevron = false,
+                    showDivider = true,
+                    trailing = {
+                        AppleSwitch(
+                            checked = settings.reminderOnlyFirstClass,
+                            onCheckedChange = onToggleReminderOnlyFirst
+                        )
+                    }
+                )
+                AppleSettingsRow(
+                    title = "发送测试提醒通知",
+                    subtitle = "立即验证手机通知栏与震动是否正常",
+                    icon = Icons.Rounded.Alarm,
+                    iconBgColor = colors.systemBlue,
+                    showDivider = false,
+                    onClick = onSendTestReminder
+                )
+            }
+        }
+
         // Appearance & Grid Display
         item {
             AppleInsetGroupedSection(header = "外观与课表显示") {
@@ -303,6 +375,28 @@ fun SettingsScreen(
                 }
 
                 AppleSettingsRow(
+                    title = "自定义毛玻璃课表背景",
+                    subtitle = if (settings.backgroundImagePath.isNotBlank()) "已启用相册壁纸 · 模糊 ${settings.backgroundBlurDp.toInt()}dp" else "从相册选图并调节 Liquid Glass 模糊与卡片透明",
+                    valueText = if (settings.backgroundImagePath.isNotBlank()) "已开启" else "纯色",
+                    icon = Icons.Rounded.PhotoLibrary,
+                    iconBgColor = colors.systemBlue,
+                    showDivider = true,
+                    onClick = onOpenWallpaperSheet
+                )
+                AppleSettingsRow(
+                    title = "iOS 细腻震动触感反馈",
+                    icon = Icons.Rounded.Vibration,
+                    iconBgColor = colors.systemOrange,
+                    showChevron = false,
+                    showDivider = true,
+                    trailing = {
+                        AppleSwitch(
+                            checked = settings.hapticFeedbackEnabled,
+                            onCheckedChange = onToggleHaptics
+                        )
+                    }
+                )
+                AppleSettingsRow(
                     title = "显示周六与周日",
                     icon = Icons.Rounded.Weekend,
                     iconBgColor = colors.systemTeal,
@@ -347,8 +441,16 @@ fun SettingsScreen(
         item {
             AppleInsetGroupedSection(
                 header = "导出与数据备份",
-                footer = "支持导出标准 .ics 日历文件，可直接导入手机自带日历或 Apple 日历并开启上课前提醒。"
+                footer = "支持保存高清课表图片到相册设为锁屏壁纸，或导出标准 .ics 日历文件导入系统/苹果日历。"
             ) {
+                AppleSettingsRow(
+                    title = "保存本周高清课表长图",
+                    subtitle = "直接保存 1080P 苹果风课表图片至手机相册",
+                    icon = Icons.Rounded.Image,
+                    iconBgColor = colors.systemPurple,
+                    showDivider = true,
+                    onClick = onExportWeekImage
+                )
                 AppleSettingsRow(
                     title = "导出为 ICS 系统日历",
                     subtitle = "兼容苹果日历 / 安卓日历 / Outlook",
@@ -382,7 +484,7 @@ fun SettingsScreen(
             val availableUpdate = uiState.updateState.availableUpdate
             AppleInsetGroupedSection(
                 header = "软件更新与关于",
-                footer = "长按手机桌面空白处 -> 添加小组件 -> 选择「苏农今日课表」，即可在桌面随时查看今日课程。"
+                footer = "长按桌面空白处可添加「苏农今日课表」或「苏农下节课提醒」两款桌面小组件，均已支持系统深浅色自动切换。"
             ) {
                 AppleSettingsRow(
                     title = "软件更新",
@@ -654,7 +756,7 @@ private fun PeriodTimeEditorSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "轻点任意时间即可调整上下课铃声",
+                    text = "快捷作息模板或轻点单节微调：",
                     fontSize = 12.5.sp,
                     color = colors.secondaryLabel
                 )
@@ -665,6 +767,26 @@ private fun PeriodTimeEditorSheet(
                     color = colors.systemBlue,
                     modifier = Modifier.clickable(onClick = onReset)
                 )
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                PeriodPresetPill("标准 08:10") {
+                    editable.clear()
+                    editable.addAll(DefaultSzaiData.defaultPeriodTimes())
+                }
+                PeriodPresetPill("早八 08:00") {
+                    editable.clear()
+                    editable.addAll(DefaultSzaiData.earlyEightPeriodTimes())
+                }
+                PeriodPresetPill("冬令 08:20") {
+                    editable.clear()
+                    editable.addAll(DefaultSzaiData.winterPeriodTimes())
+                }
             }
 
             LazyColumn(
@@ -729,6 +851,25 @@ private fun PeriodTimeEditorSheet(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PeriodPresetPill(label: String, onClick: () -> Unit) {
+    val colors = AppleTheme.colors
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(colors.systemBlue.copy(alpha = 0.12f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 11.dp, vertical = 6.dp)
+    ) {
+        Text(
+            text = label,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.systemBlue
+        )
     }
 }
 

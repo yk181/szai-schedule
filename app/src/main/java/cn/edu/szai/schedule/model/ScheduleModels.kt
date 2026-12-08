@@ -61,6 +61,15 @@ data class ScheduleTable(
     val createdAt: Long = System.currentTimeMillis()
 )
 
+data class CountdownEvent(
+    val id: String = UUID.randomUUID().toString(),
+    val title: String,
+    val targetDate: String, // "yyyy-MM-dd"
+    val location: String = "",
+    val note: String = "",
+    val colorIndex: Int = 0
+)
+
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val showWeekend: Boolean = true,
@@ -72,7 +81,18 @@ data class AppSettings(
     val campusName: String = "西园校区",
     val updateFeedUrl: String = "github:yk181/szai-schedule",
     val autoCheckUpdate: Boolean = true,
-    val ignoredVersionCode: Int = 0
+    val ignoredVersionCode: Int = 0,
+    // Class Reminder Settings
+    val reminderEnabled: Boolean = false,
+    val reminderLeadMinutes: Int = 15,
+    val reminderOnlyFirstClass: Boolean = false,
+    // Liquid Glass Wallpaper Settings
+    val backgroundImagePath: String = "",
+    val backgroundBlurDp: Float = 8f,
+    val backgroundScrimAlpha: Float = 0.28f,
+    val courseCardAlpha: Float = 0.92f,
+    // Tactile Haptic Feedback
+    val hapticFeedbackEnabled: Boolean = true
 )
 
 data class PortalPreset(
@@ -216,6 +236,19 @@ object ScheduleDateUtils {
         val c = Calendar.getInstance()
         return c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE)
     }
+
+    /** Days remaining from today (00:00) to [targetDateStr] ("yyyy-MM-dd"). Negative if past. */
+    fun daysUntil(targetDateStr: String): Int {
+        val target = parseDate(targetDateStr) ?: return 0
+        val today = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val diff = target.timeInMillis - today.timeInMillis
+        return (diff / (24L * 60L * 60L * 1000L)).toInt()
+    }
 }
 
 object DefaultSzaiData {
@@ -262,7 +295,7 @@ object DefaultSzaiData {
         )
     )
 
-    /** Standard Jiangsu vocational college 12-section timetable (editable in Settings). */
+    /** Standard Jiangsu vocational college 12-section timetable (08:10 start). */
     fun defaultPeriodTimes(): List<PeriodTime> = listOf(
         PeriodTime(1, "08:10", "08:55"),
         PeriodTime(2, "09:05", "09:50"),
@@ -277,6 +310,59 @@ object DefaultSzaiData {
         PeriodTime(11, "20:15", "21:00"),
         PeriodTime(12, "21:05", "21:50")
     )
+
+    /** 08:00 early start preset. */
+    fun earlyEightPeriodTimes(): List<PeriodTime> = listOf(
+        PeriodTime(1, "08:00", "08:45"),
+        PeriodTime(2, "08:55", "09:40"),
+        PeriodTime(3, "10:00", "10:45"),
+        PeriodTime(4, "10:55", "11:40"),
+        PeriodTime(5, "13:30", "14:15"),
+        PeriodTime(6, "14:25", "15:10"),
+        PeriodTime(7, "15:20", "16:05"),
+        PeriodTime(8, "16:15", "17:00"),
+        PeriodTime(9, "18:30", "19:15"),
+        PeriodTime(10, "19:20", "20:05"),
+        PeriodTime(11, "20:15", "21:00"),
+        PeriodTime(12, "21:05", "21:50")
+    )
+
+    /** 08:20 winter/relaxed start preset. */
+    fun winterPeriodTimes(): List<PeriodTime> = listOf(
+        PeriodTime(1, "08:20", "09:05"),
+        PeriodTime(2, "09:15", "10:00"),
+        PeriodTime(3, "10:20", "11:05"),
+        PeriodTime(4, "11:15", "12:00"),
+        PeriodTime(5, "13:30", "14:15"),
+        PeriodTime(6, "14:25", "15:10"),
+        PeriodTime(7, "15:25", "16:10"),
+        PeriodTime(8, "16:20", "17:05"),
+        PeriodTime(9, "18:30", "19:15"),
+        PeriodTime(10, "19:20", "20:05"),
+        PeriodTime(11, "20:15", "21:00"),
+        PeriodTime(12, "21:05", "21:50")
+    )
+
+    fun defaultCountdowns(): List<CountdownEvent> {
+        val c1 = Calendar.getInstance().apply { add(Calendar.DAY_OF_MONTH, 14) }
+        val c2 = Calendar.getInstance().apply { add(Calendar.DAY_OF_MONTH, 32) }
+        return listOf(
+            CountdownEvent(
+                title = "全国大学英语四六级",
+                targetDate = ScheduleDateUtils.formatDate(c1),
+                location = "西园教学楼考场",
+                note = "请提前准备准考证、身份证及2B铅笔",
+                colorIndex = 0
+            ),
+            CountdownEvent(
+                title = "本学期期末考试周",
+                targetDate = ScheduleDateUtils.formatDate(c2),
+                location = "各专业教学楼",
+                note = "提前复习核心专业课与实训报告",
+                colorIndex = 2
+            )
+        )
+    }
 
     fun createSzaiDemoSchedule(): ScheduleTable {
         val startDate = ScheduleDateUtils.defaultTermStartMonday()

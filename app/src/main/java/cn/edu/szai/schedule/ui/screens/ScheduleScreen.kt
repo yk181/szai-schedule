@@ -1,5 +1,6 @@
 package cn.edu.szai.schedule.ui.screens
 
+import android.graphics.BitmapFactory
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -41,9 +43,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -61,10 +65,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -75,6 +83,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.edu.szai.schedule.R
 import cn.edu.szai.schedule.model.AppSettings
+import cn.edu.szai.schedule.model.CountdownEvent
 import cn.edu.szai.schedule.model.Course
 import cn.edu.szai.schedule.model.PeriodTime
 import cn.edu.szai.schedule.model.ScheduleDateUtils
@@ -83,10 +92,12 @@ import cn.edu.szai.schedule.parser.WeekParser
 import cn.edu.szai.schedule.ui.components.ApplePillButton
 import cn.edu.szai.schedule.ui.components.AppleSegmentedControl
 import cn.edu.szai.schedule.ui.components.AppleSheetHeader
+import cn.edu.szai.schedule.ui.components.LocalHapticsEnabled
 import cn.edu.szai.schedule.ui.theme.AppleTheme
 import cn.edu.szai.schedule.viewmodel.ScheduleUiState
 import cn.edu.szai.schedule.viewmodel.ScheduleViewMode
 import kotlinx.coroutines.launch
+import java.io.File
 import java.util.Calendar
 
 private val TIME_RAIL_WIDTH = 44.dp
@@ -100,15 +111,34 @@ fun ScheduleScreen(
     onJumpCurrentWeek: () -> Unit,
     onSetViewMode: (ScheduleViewMode) -> Unit,
     onAddCourse: (defaultDay: Int, defaultSection: Int) -> Unit,
-    onClickCourse: (Course) -> Unit,
+    onClickCourseSlot: (List<Course>) -> Unit,
+    onOpenSearch: () -> Unit,
+    onExportWeekImage: () -> Unit,
+    onAddCountdown: () -> Unit,
+    onEditCountdown: (CountdownEvent) -> Unit,
     onGoImport: () -> Unit
 ) {
     val colors = AppleTheme.colors
     val table = uiState.activeSchedule
     val settings = uiState.settings
     val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val hapticsEnabled = LocalHapticsEnabled.current
 
     var showWeekPicker by remember { mutableStateOf(false) }
+
+    // Load optional custom Liquid Glass wallpaper bitmap once per path
+    val wallpaperBitmap = remember(settings.backgroundImagePath) {
+        val path = settings.backgroundImagePath
+        if (path.isNotBlank() && File(path).exists()) {
+            try {
+                BitmapFactory.decodeFile(path)?.asImageBitmap()
+            } catch (_: Exception) {
+                null
+            }
+        } else null
+    }
+    val hasWallpaper = wallpaperBitmap != null
 
     val totalWeeks = table.totalWeeks.coerceAtLeast(1)
     val pagerState = rememberPagerState(
@@ -135,21 +165,49 @@ fun ScheduleScreen(
     }
     val headerMonthLabel = "${weekMonday.get(Calendar.YEAR)}年${weekMonday.get(Calendar.MONTH) + 1}月"
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.background)
-            .statusBarsPadding()
     ) {
-        // =====================================================================
-        // APPLE NAVIGATION BAR HEADER
-        // =====================================================================
-        Row(
+        // Optional Liquid Glass Custom Wallpaper Layer
+        if (wallpaperBitmap != null) {
+            Image(
+                bitmap = wallpaperBitmap,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (settings.backgroundBlurDp > 0.5f) Modifier.blur(settings.backgroundBlurDp.dp)
+                        else Modifier
+                    )
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        (if (colors.isDark) Color.Black else Color.White)
+                            .copy(alpha = settings.backgroundScrimAlpha.coerceIn(0f, 0.78f))
+                    )
+            )
+        }
+
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .fillMaxSize()
+                .statusBarsPadding()
         ) {
+            // =====================================================================
+            // APPLE NAVIGATION BAR HEADER
+            // =====================================================================
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(if (hasWallpaper) colors.glassSurface.copy(alpha = 0.72f) else Color.Transparent)
+                    .padding(start = 16.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
             Column(modifier = Modifier.weight(1f)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -233,19 +291,44 @@ fun ScheduleScreen(
                 onSelect = { idx ->
                     onSetViewMode(if (idx == 0) ScheduleViewMode.WEEK else ScheduleViewMode.TODAY)
                 },
-                modifier = Modifier.width(96.dp),
+                modifier = Modifier.width(88.dp),
                 height = 31.dp
             )
 
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(6.dp))
+
+            // Quick Search button
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(colors.segmentedTrack)
+                    .clickable {
+                        if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onOpenSearch()
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Search,
+                    contentDescription = "搜索课程",
+                    tint = colors.label,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+
+            Spacer(Modifier.width(6.dp))
 
             // Add course button (iOS circular pill)
             Box(
                 modifier = Modifier
                     .size(32.dp)
                     .clip(CircleShape)
-                    .background(colors.systemBlue.copy(alpha = 0.13f))
-                    .clickable { onAddCourse(uiState.todayDayOfWeek, 1) },
+                    .background(colors.systemBlue.copy(alpha = 0.14f))
+                    .clickable {
+                        if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onAddCourse(uiState.todayDayOfWeek, 1)
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -279,7 +362,11 @@ fun ScheduleScreen(
                             isCurrentWeek = weekNum == uiState.currentWeek,
                             todayDayOfWeek = uiState.todayDayOfWeek,
                             currentMinutesOfDay = uiState.currentMinutesOfDay,
-                            onClickCourse = onClickCourse,
+                            hasWallpaper = hasWallpaper,
+                            onClickCourseSlot = { list ->
+                                if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onClickCourseSlot(list)
+                            },
                             onTapEmptySlot = { day, section -> onAddCourse(day, section) }
                         )
                     }
@@ -288,15 +375,23 @@ fun ScheduleScreen(
                     TodayAgendaView(
                         table = table,
                         settings = settings,
+                        countdowns = uiState.countdowns,
                         selectedWeek = uiState.selectedWeek,
                         currentWeek = uiState.currentWeek,
                         todayDayOfWeek = uiState.todayDayOfWeek,
                         currentMinutesOfDay = uiState.currentMinutesOfDay,
-                        onClickCourse = onClickCourse,
+                        hasWallpaper = hasWallpaper,
+                        onClickCourse = { course ->
+                            if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onClickCourseSlot(listOf(course))
+                        },
+                        onAddCountdown = onAddCountdown,
+                        onEditCountdown = onEditCountdown,
                         onGoImport = onGoImport
                     )
                 }
             }
+        }
         }
     }
 
@@ -356,6 +451,7 @@ fun ScheduleScreen(
                                     shape = RoundedCornerShape(12.dp)
                                 )
                                 .clickable {
+                                    if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onSelectWeek(w)
                                     showWeekPicker = false
                                 },
@@ -382,6 +478,20 @@ fun ScheduleScreen(
                         }
                     }
                 }
+                Spacer(Modifier.height(14.dp))
+                ApplePillButton(
+                    text = "保存第 ${uiState.selectedWeek} 周高清课表长图到相册",
+                    icon = Icons.Rounded.Image,
+                    containerColor = colors.systemBlue.copy(alpha = 0.13f),
+                    contentColor = colors.systemBlue,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    onClick = {
+                        showWeekPicker = false
+                        onExportWeekImage()
+                    }
+                )
             }
         }
     }
@@ -395,7 +505,8 @@ private fun WeekGridPage(
     isCurrentWeek: Boolean,
     todayDayOfWeek: Int,
     currentMinutesOfDay: Int,
-    onClickCourse: (Course) -> Unit,
+    hasWallpaper: Boolean,
+    onClickCourseSlot: (List<Course>) -> Unit,
     onTapEmptySlot: (day: Int, section: Int) -> Unit
 ) {
     val colors = AppleTheme.colors
@@ -429,7 +540,7 @@ private fun WeekGridPage(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(colors.secondaryBackground)
+                .background(if (hasWallpaper) colors.glassSurface.copy(alpha = 0.72f) else colors.secondaryBackground)
                 .padding(top = 6.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -503,7 +614,10 @@ private fun WeekGridPage(
                 modifier = Modifier
                     .width(TIME_RAIL_WIDTH)
                     .height(totalGridHeight)
-                    .background(colors.secondaryBackground.copy(alpha = 0.65f))
+                    .background(
+                        if (hasWallpaper) colors.glassSurface.copy(alpha = 0.56f)
+                        else colors.secondaryBackground.copy(alpha = 0.65f)
+                    )
             ) {
                 for (sec in 1..totalSections) {
                     val period = settings.periodTimes.firstOrNull { it.section == sec }
@@ -552,7 +666,7 @@ private fun WeekGridPage(
                 modifier = Modifier
                     .weight(1f)
                     .height(totalGridHeight)
-                    .background(colors.background)
+                    .background(if (hasWallpaper) Color.Transparent else colors.background)
             ) {
                 val colWidth: Dp = maxWidth / dayCount
 
@@ -613,27 +727,29 @@ private fun WeekGridPage(
                         course = course,
                         isGhost = true,
                         conflictCount = 0,
+                        cardAlpha = settings.courseCardAlpha,
                         modifier = Modifier
                             .offset(x = leftOffset, y = topOffset)
                             .width(colWidth)
                             .height(cardHeight)
                             .padding(horizontal = 2.dp, vertical = 2.dp),
-                        onClick = { onClickCourse(course) }
+                        onClick = { onClickCourseSlot(listOf(course)) }
                     )
                 }
 
-                // 3. Active Current-Week Course Cards (with overlap count badge)
+                // 3. Active Current-Week Course Cards (with full overlap switching support)
                 val renderedSlots = mutableSetOf<String>()
                 activeCourses.forEach { course ->
                     val slotKey = "${course.dayOfWeek}-${course.startSection}"
                     if (slotKey in renderedSlots) return@forEach
                     renderedSlots.add(slotKey)
 
-                    val overlapping = activeCourses.count {
+                    val overlappingList = activeCourses.filter {
                         it.dayOfWeek == course.dayOfWeek &&
                             it.startSection <= course.endSection &&
                             it.endSection >= course.startSection
-                    } - 1
+                    }
+                    val overlapping = (overlappingList.size - 1).coerceAtLeast(0)
 
                     val startClamped = course.startSection.coerceIn(1, totalSections)
                     val endClamped = course.endSection.coerceIn(startClamped, totalSections)
@@ -644,13 +760,14 @@ private fun WeekGridPage(
                     AppleCourseCard(
                         course = course,
                         isGhost = false,
-                        conflictCount = overlapping.coerceAtLeast(0),
+                        conflictCount = overlapping,
+                        cardAlpha = settings.courseCardAlpha,
                         modifier = Modifier
                             .offset(x = leftOffset, y = topOffset)
                             .width(colWidth)
                             .height(cardHeight)
                             .padding(horizontal = 2.dp, vertical = 2.dp),
-                        onClick = { onClickCourse(course) }
+                        onClick = { onClickCourseSlot(overlappingList) }
                     )
                 }
 
@@ -695,13 +812,15 @@ private fun AppleCourseCard(
     course: Course,
     isGhost: Boolean,
     conflictCount: Int,
+    cardAlpha: Float = 1f,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val colors = AppleTheme.colors
     val palette = colors.coursePalettes[course.colorIndex.mod(colors.coursePalettes.size)]
 
-    val bg = if (isGhost) colors.ghostFill else palette.container
+    val clampedAlpha = cardAlpha.coerceIn(0.45f, 1f)
+    val bg = if (isGhost) colors.ghostFill else palette.container.copy(alpha = palette.container.alpha * clampedAlpha)
     val barColor = if (isGhost) colors.ghostText.copy(alpha = 0.45f) else palette.accent
     val titleColor = if (isGhost) colors.ghostText else palette.onContainer
     val subColor = if (isGhost) colors.ghostText.copy(alpha = 0.78f) else palette.subText
@@ -832,11 +951,15 @@ private fun computeTimeIndicatorOffsetDp(
 private fun TodayAgendaView(
     table: ScheduleTable,
     settings: AppSettings,
+    countdowns: List<CountdownEvent>,
     selectedWeek: Int,
     currentWeek: Int,
     todayDayOfWeek: Int,
     currentMinutesOfDay: Int,
+    hasWallpaper: Boolean,
     onClickCourse: (Course) -> Unit,
+    onAddCountdown: () -> Unit,
+    onEditCountdown: (CountdownEvent) -> Unit,
     onGoImport: () -> Unit
 ) {
     val colors = AppleTheme.colors
@@ -946,13 +1069,103 @@ private fun TodayAgendaView(
             }
         }
 
+        // 1.5 Apple-Style Exam & Milestone Countdown Strip
+        item {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                items(countdowns, key = { it.id }) { ev ->
+                    val pal = colors.coursePalettes[ev.colorIndex.mod(colors.coursePalettes.size)]
+                    val days = ScheduleDateUtils.daysUntil(ev.targetDate)
+                    val daysLabel = when {
+                        days > 0 -> "还剩 $days 天"
+                        days == 0 -> "就是今天"
+                        else -> "已过 ${-days} 天"
+                    }
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(15.dp))
+                            .background(if (hasWallpaper) colors.glassSurface else colors.secondaryBackground)
+                            .border(0.6.dp, pal.border, RoundedCornerShape(15.dp))
+                            .clickable { onEditCountdown(ev) }
+                            .padding(horizontal = 13.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(3.5.dp)
+                                .height(32.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(pal.accent)
+                        )
+                        Spacer(Modifier.width(9.dp))
+                        Column {
+                            Text(
+                                text = ev.title,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.label,
+                                maxLines = 1
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = daysLabel,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = pal.accent,
+                                    style = TextStyle(fontFeatureSettings = "tnum")
+                                )
+                                Text(
+                                    text = ev.targetDate.substring(5),
+                                    fontSize = 11.sp,
+                                    color = colors.secondaryLabel,
+                                    style = TextStyle(fontFeatureSettings = "tnum")
+                                )
+                            }
+                        }
+                    }
+                }
+                item {
+                    Row(
+                        modifier = Modifier
+                            .height(54.dp)
+                            .clip(RoundedCornerShape(15.dp))
+                            .background(if (hasWallpaper) colors.glassSurface else colors.secondaryBackground)
+                            .border(0.5.dp, colors.separator.copy(alpha = 0.5f), RoundedCornerShape(15.dp))
+                            .clickable(onClick = onAddCountdown)
+                            .padding(horizontal = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = "添加倒数日",
+                            tint = colors.systemBlue,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = "加倒数日",
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.systemBlue
+                        )
+                    }
+                }
+            }
+        }
+
         // 2. Horizontal 7-Day Selector Strip
         item {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
-                    .background(colors.secondaryBackground)
+                    .background(if (hasWallpaper) colors.glassSurface else colors.secondaryBackground)
                     .padding(horizontal = 6.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {

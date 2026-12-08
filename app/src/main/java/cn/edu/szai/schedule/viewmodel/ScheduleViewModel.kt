@@ -1,12 +1,17 @@
 package cn.edu.szai.schedule.viewmodel
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import cn.edu.szai.schedule.BuildConfig
 import cn.edu.szai.schedule.data.PersistedScheduleState
 import cn.edu.szai.schedule.data.ScheduleRepository
+import cn.edu.szai.schedule.export.ScheduleImageExporter
 import cn.edu.szai.schedule.model.AppSettings
+import cn.edu.szai.schedule.model.CountdownEvent
 import cn.edu.szai.schedule.model.Course
 import cn.edu.szai.schedule.model.DefaultSzaiData
 import cn.edu.szai.schedule.model.ImportMode
@@ -16,9 +21,11 @@ import cn.edu.szai.schedule.model.ScheduleDateUtils
 import cn.edu.szai.schedule.model.ScheduleTable
 import cn.edu.szai.schedule.model.ThemeMode
 import cn.edu.szai.schedule.parser.EduScheduleParser
+import cn.edu.szai.schedule.reminder.ClassReminderScheduler
 import cn.edu.szai.schedule.update.AppUpdateInfo
 import cn.edu.szai.schedule.update.AppUpdateManager
 import cn.edu.szai.schedule.update.UpdateCheckResult
+import cn.edu.szai.schedule.widget.NextClassWidgetProvider
 import cn.edu.szai.schedule.widget.TodayScheduleWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -31,6 +38,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileOutputStream
 import java.util.UUID
 
 enum class MainTab {
@@ -68,6 +76,7 @@ data class ScheduleUiState(
     val selectedWeek: Int = 1,
     val currentWeek: Int = 1,
     val settings: AppSettings = AppSettings(),
+    val countdowns: List<CountdownEvent> = emptyList(),
     val currentMinutesOfDay: Int = ScheduleDateUtils.currentMinutesOfDay(),
     val todayDayOfWeek: Int = ScheduleDateUtils.todayDayOfWeek(),
     val pendingImport: ParseResult? = null,
@@ -96,6 +105,7 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
     private fun loadInitialData() {
         val persisted = repository.loadState()
         val settings = repository.loadSettings()
+        val countdowns = repository.loadCountdowns()
         val active = persisted.schedules.firstOrNull { it.id == persisted.activeScheduleId }
             ?: persisted.schedules.first()
         val curWeek = ScheduleDateUtils.calculateCurrentWeek(active.semesterStartDate, active.totalWeeks)
@@ -106,9 +116,13 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
             selectedWeek = curWeek,
             currentWeek = curWeek,
             settings = settings,
+            countdowns = countdowns,
             currentMinutesOfDay = ScheduleDateUtils.currentMinutesOfDay(),
             todayDayOfWeek = ScheduleDateUtils.todayDayOfWeek()
         )
+        if (settings.reminderEnabled) {
+            ClassReminderScheduler.rescheduleNextReminder(getApplication())
+        }
     }
 
     private fun startClockTicker() {
@@ -179,6 +193,146 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
         }
         if (removedName.isNotBlank()) {
             showToast("已删除《$removedName》")
+        }
+    }
+
+    fun batchRecolorByName(courseName: String, colorIndex: Int) {
+        updateActiveSchedule { table ->
+            table.copy(
+                courses = table.courses.map { c ->
+                    if (c.name == courseName) c.copy(colorIndex = colorIndex) else c
+                }
+            )
+        }
+        showToast("已统一更新《$courseName》卡片配色")
+    }
+
+    // =========================================================================
+    // COUNTDOWN EVENTS (EXAMS & MILESTONES)
+    // =========================================================================
+
+    fun saveCountdown(event: CountdownEvent) {
+        _uiState.update { state ->
+            val exists = state.countdowns.any { it.id == event.id }
+            val updated = if (exists) {
+                state.countdowns.map { if (it.id == event.id) event else it }
+            } else {
+                state.countdowns + event
+            }.sortedBy { ScheduleDateUtils.daysUntil(it.targetDate) }
+            repository.saveCountdowns(updated)
+            state.copy(countdowns = updated)
+        }
+        showToast("已保存倒数日「${event.title}」")
+    }
+
+    fun deleteCountdown(eventId: String) {
+        _uiState.update { state ->
+            val updated = state.countdowns.filterNot { it.id == eventId }
+            repository.saveCountdowns(updated)
+            state.copy(countdowns = updated)
+        }
+        showToast("已删除倒数日")
+    }
+
+    // =========================================================================
+    // CLASS REMINDERS, WALLPAPER & IMAGE EXPORT
+    // =========================================================================
+
+    fun setReminderEnabled(enabled: Boolean) {
+        updateSettings { it.copy(reminderEnabled = enabled) }
+        val ctx = getApplication<Application>()
+        if (enabled) {
+            val next = ClassReminderScheduler.rescheduleNextReminder(ctx)
+            if (next != null) {
+                showToast("已开启提醒 · 下一节：${next.course.name} (${next.startTime})")
+            } else {
+                showToast("已开启上课提醒（当前近期暂无待提醒课程）")
+            }
+        } else {
+            ClassReminderScheduler.cancelReminder(ctx)
+            showToast("已关闭上课前提醒")
+        }
+    }
+
+    fun setReminderLeadMinutes(minutes: Int) {
+        updateSettings { it.copy(reminderLeadMinutes = minutes.coerceIn(5, 60)) }
+        if (_uiState.value.settings.reminderEnabled) {
+            ClassReminderScheduler.rescheduleNextReminder(getApplication())
+        }
+        showToast("提醒时间已设为课前 $minutes 分钟")
+    }
+
+    fun setReminderOnlyFirstClass(onlyFirst: Boolean) {
+        updateSettings { it.copy(reminderOnlyFirstClass = onlyFirst) }
+        if (_uiState.value.settings.reminderEnabled) {
+            ClassReminderScheduler.rescheduleNextReminder(getApplication())
+        }
+    }
+
+    fun sendTestReminder() {
+        val ok = ClassReminderScheduler.sendTestNotification(getApplication())
+        showToast(if (ok) "已发送测试提醒通知，请查看手机顶部通知栏" else "请先允许「苏农课表」发送系统通知权限")
+    }
+
+    fun saveWallpaperFromUri(uri: Uri) {
+        viewModelScope.launch {
+            val ctx = getApplication<Application>()
+            val savedPath = withContext(Dispatchers.IO) {
+                try {
+                    val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@withContext null
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                    var sampleSize = 1
+                    while (bounds.outWidth / sampleSize > 1600 || bounds.outHeight / sampleSize > 2400) {
+                        sampleSize *= 2
+                    }
+                    val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+                    val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: return@withContext null
+                    val outFile = File(ctx.filesDir, "schedule_wallpaper_${System.currentTimeMillis()}.jpg")
+                    // Remove older wallpaper files
+                    ctx.filesDir.listFiles { f -> f.name.startsWith("schedule_wallpaper_") }?.forEach { it.delete() }
+                    FileOutputStream(outFile).use { out ->
+                        bmp.compress(Bitmap.CompressFormat.JPEG, 88, out)
+                    }
+                    bmp.recycle()
+                    outFile.absolutePath
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            if (savedPath != null) {
+                updateSettings { it.copy(backgroundImagePath = savedPath) }
+                showToast("已应用自定义毛玻璃课表背景")
+            } else {
+                showToast("读取背景图片失败，请换一张图片试试")
+            }
+        }
+    }
+
+    fun clearWallpaper() {
+        val ctx = getApplication<Application>()
+        ctx.filesDir.listFiles { f -> f.name.startsWith("schedule_wallpaper_") }?.forEach { it.delete() }
+        updateSettings { it.copy(backgroundImagePath = "") }
+        showToast("已恢复默认纯色苹果背景")
+    }
+
+    fun exportSelectedWeekImage(isDark: Boolean) {
+        val state = _uiState.value
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                ScheduleImageExporter.exportWeekToGallery(
+                    context = getApplication(),
+                    table = state.activeSchedule,
+                    settings = state.settings,
+                    week = state.selectedWeek,
+                    isDark = isDark
+                )
+            }
+            res.onSuccess {
+                showToast("已保存第 ${state.selectedWeek} 周高清课表图片至相册")
+            }.onFailure { err ->
+                showToast("导出图片失败：${err.message ?: "未知错误"}")
+            }
         }
     }
 
@@ -626,6 +780,11 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
     }
 
     private fun refreshHomeWidget() {
-        TodayScheduleWidgetProvider.requestUpdate(getApplication())
+        val app = getApplication<Application>()
+        TodayScheduleWidgetProvider.requestUpdate(app)
+        NextClassWidgetProvider.requestUpdate(app)
+        if (_uiState.value.settings.reminderEnabled) {
+            ClassReminderScheduler.rescheduleNextReminder(app)
+        }
     }
 }

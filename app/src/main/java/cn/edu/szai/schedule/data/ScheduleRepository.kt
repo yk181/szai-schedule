@@ -2,6 +2,7 @@ package cn.edu.szai.schedule.data
 
 import android.content.Context
 import cn.edu.szai.schedule.model.AppSettings
+import cn.edu.szai.schedule.model.CountdownEvent
 import cn.edu.szai.schedule.model.DefaultSzaiData
 import cn.edu.szai.schedule.model.ScheduleDateUtils
 import cn.edu.szai.schedule.model.ScheduleTable
@@ -23,6 +24,7 @@ class ScheduleRepository(private val context: Context) {
     private val gson: Gson = GsonBuilder().setPrettyPrinting().create()
     private val schedulesFile: File get() = File(context.filesDir, "szai_schedules_v1.json")
     private val settingsFile: File get() = File(context.filesDir, "szai_settings_v1.json")
+    private val countdownsFile: File get() = File(context.filesDir, "szai_countdowns_v1.json")
 
     fun loadState(): PersistedScheduleState {
         if (schedulesFile.exists()) {
@@ -66,7 +68,7 @@ class ScheduleRepository(private val context: Context) {
                     } else {
                         DefaultSzaiData.defaultPeriodTimes()
                     }
-                    // Guard against Gson leaving newly added fields null & upgrade legacy LAN default to GitHub cloud
+                    // Guard against Gson leaving newly added fields null or zero when upgrading from older versions
                     val rawFeed: String? = parsed.updateFeedUrl
                     val migratedFeed = when {
                         rawFeed == null -> defaults.updateFeedUrl
@@ -74,12 +76,20 @@ class ScheduleRepository(private val context: Context) {
                         else -> rawFeed
                     }
                     val migratedAutoCheck = if (rawFeed == null) true else parsed.autoCheckUpdate
+                    val rawBgPath: String? = parsed.backgroundImagePath
+                    val isNewV110FieldMissing = parsed.reminderLeadMinutes <= 0 && parsed.courseCardAlpha <= 0f
                     return parsed.copy(
                         periodTimes = periods,
                         schoolName = parsed.schoolName.ifBlank { defaults.schoolName },
                         campusName = parsed.campusName.ifBlank { defaults.campusName },
                         updateFeedUrl = migratedFeed,
-                        autoCheckUpdate = migratedAutoCheck
+                        autoCheckUpdate = migratedAutoCheck,
+                        reminderLeadMinutes = if (parsed.reminderLeadMinutes in 5..60) parsed.reminderLeadMinutes else defaults.reminderLeadMinutes,
+                        backgroundImagePath = rawBgPath ?: "",
+                        backgroundBlurDp = if (isNewV110FieldMissing) defaults.backgroundBlurDp else parsed.backgroundBlurDp.coerceIn(0f, 24f),
+                        backgroundScrimAlpha = if (isNewV110FieldMissing) defaults.backgroundScrimAlpha else parsed.backgroundScrimAlpha.coerceIn(0f, 0.75f),
+                        courseCardAlpha = if (isNewV110FieldMissing) defaults.courseCardAlpha else parsed.courseCardAlpha.coerceIn(0.45f, 1f),
+                        hapticFeedbackEnabled = if (isNewV110FieldMissing) true else parsed.hapticFeedbackEnabled
                     )
                 }
             } catch (_: Exception) {
@@ -96,6 +106,29 @@ class ScheduleRepository(private val context: Context) {
         temp.writeText(gson.toJson(settings), Charsets.UTF_8)
         if (settingsFile.exists()) settingsFile.delete()
         temp.renameTo(settingsFile)
+    }
+
+    fun loadCountdowns(): List<CountdownEvent> {
+        if (countdownsFile.exists()) {
+            try {
+                val json = countdownsFile.readText(Charsets.UTF_8)
+                val type = object : TypeToken<List<CountdownEvent>>() {}.type
+                val list: List<CountdownEvent>? = gson.fromJson(json, type)
+                if (list != null) return list
+            } catch (_: Exception) {
+                // Fall through
+            }
+        }
+        val initial = DefaultSzaiData.defaultCountdowns()
+        saveCountdowns(initial)
+        return initial
+    }
+
+    fun saveCountdowns(events: List<CountdownEvent>) {
+        val temp = File(context.filesDir, "szai_countdowns_v1.tmp")
+        temp.writeText(gson.toJson(events), Charsets.UTF_8)
+        if (countdownsFile.exists()) countdownsFile.delete()
+        temp.renameTo(countdownsFile)
     }
 
     fun exportScheduleToJson(table: ScheduleTable): String {

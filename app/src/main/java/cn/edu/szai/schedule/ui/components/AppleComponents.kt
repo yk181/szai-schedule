@@ -39,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,6 +47,8 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -54,7 +57,9 @@ import androidx.compose.ui.unit.sp
 import cn.edu.szai.schedule.ui.theme.AppleTheme
 import cn.edu.szai.schedule.viewmodel.MainTab
 
-/** Authentic iOS Segmented Control with spring-animated sliding capsule thumb. */
+val LocalHapticsEnabled = staticCompositionLocalOf { true }
+
+/** Authentic iOS Segmented Control with spring-animated sliding capsule thumb & subtle haptic tick. */
 @Composable
 fun AppleSegmentedControl(
     options: List<String>,
@@ -64,6 +69,8 @@ fun AppleSegmentedControl(
     height: Dp = 32.dp
 ) {
     val colors = AppleTheme.colors
+    val haptic = LocalHapticFeedback.current
+    val hapticsEnabled = LocalHapticsEnabled.current
     BoxWithConstraints(
         modifier = modifier
             .height(height)
@@ -107,7 +114,12 @@ fun AppleSegmentedControl(
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
-                        ) { onSelect(idx) },
+                        ) {
+                            if (idx != selectedIndex && hapticsEnabled) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            onSelect(idx)
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -132,6 +144,8 @@ fun AppleFloatingTabBar(
     modifier: Modifier = Modifier
 ) {
     val colors = AppleTheme.colors
+    val haptic = LocalHapticFeedback.current
+    val hapticsEnabled = LocalHapticsEnabled.current
     val items = listOf(
         Triple(MainTab.SCHEDULE, "课表", Icons.Rounded.CalendarMonth),
         Triple(MainTab.IMPORT, "教务导入", Icons.Rounded.CloudDownload),
@@ -185,7 +199,12 @@ fun AppleFloatingTabBar(
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
-                            ) { onSelectTab(tab) }
+                            ) {
+                                if (tab != activeTab && hapticsEnabled) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                                onSelectTab(tab)
+                            }
                             .padding(vertical = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
@@ -366,6 +385,8 @@ fun AppleSwitch(
     modifier: Modifier = Modifier
 ) {
     val colors = AppleTheme.colors
+    val haptic = LocalHapticFeedback.current
+    val hapticsEnabled = LocalHapticsEnabled.current
     val trackColor by animateColorAsState(
         targetValue = if (checked) colors.systemGreen else if (colors.isDark) Color(0xFF39393D) else Color(0xFFE9E9EA),
         label = "switchTrack"
@@ -385,7 +406,12 @@ fun AppleSwitch(
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
-            ) { onCheckedChange(!checked) },
+            ) {
+                if (hapticsEnabled) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+                onCheckedChange(!checked)
+            },
         contentAlignment = Alignment.CenterStart
     ) {
         Box(

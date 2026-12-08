@@ -51,17 +51,17 @@ if ($VersionName -ne "" -or $VersionCode -gt 0) {
 
 # 2. Build APK unless -SkipBuild
 if (-not $SkipBuild) {
-    Write-Host "[1/3] 正在编译打包 APK..." -ForegroundColor Cyan
+    Write-Host "[1/3] 正在编译打包 R8 瘦身版 APK..." -ForegroundColor Cyan
     Push-Location $ProjectRoot
     try {
-        & $GradleBat assembleDebug
+        & $GradleBat assembleRelease
         if ($LASTEXITCODE -ne 0) { throw "Gradle 编译失败，请检查代码错误。" }
     } finally {
         Pop-Location
     }
 }
 
-$BuiltApk = Join-Path $ProjectRoot "app\build\outputs\apk\debug\app-debug.apk"
+$BuiltApk = Join-Path $ProjectRoot "app\build\outputs\apk\release\app-release.apk"
 if (-not (Test-Path $BuiltApk)) {
     throw "未找到编译后的 APK：$BuiltApk"
 }
