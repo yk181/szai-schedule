@@ -173,16 +173,16 @@ fun ImportHubScreen(
                 HorizontalDivider(thickness = 0.5.dp, color = colors.separator)
                 Spacer(Modifier.height(10.dp))
 
-                StepLine("1", "点击下方「融合服务门户」或「教务系统」入口")
+                StepLine("1", "点击下方「一键直达 · 我的课表」或「融合服务平台」")
                 Spacer(Modifier.height(6.dp))
-                StepLine("2", "在内置浏览器输入学号密码登录，打开「我的课表」")
+                StepLine("2", "在统一身份认证页输入学号密码完成登录")
                 Spacer(Modifier.height(6.dp))
-                StepLine("3", "自动捕获或点底部「抓取当前页课表」一键导入")
+                StepLine("3", "点击底部蓝色「抓取当前页课表」自动拉取全学期课表与开学日期")
 
                 Spacer(Modifier.height(14.dp))
 
                 ApplePillButton(
-                    text = "立即打开苏农融合门户导入",
+                    text = "立即登录苏农 · 一键直达我的课表",
                     icon = Icons.Rounded.Public,
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {

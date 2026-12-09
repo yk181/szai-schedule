@@ -1,10 +1,15 @@
 package cn.edu.szai.schedule.ui.screens
 
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.graphics.Bitmap
+import android.net.Uri
 import android.net.http.SslError
+import android.os.Message
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.JsResult
 import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -12,7 +17,6 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -41,12 +45,13 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DesktopMac
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material3.CircularProgressIndicator
@@ -70,6 +75,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -81,15 +87,20 @@ import androidx.compose.ui.viewinterop.AndroidView
 import cn.edu.szai.schedule.model.DefaultSzaiData
 import cn.edu.szai.schedule.model.ParseResult
 import cn.edu.szai.schedule.parser.WebViewExtractorJs
+import cn.edu.szai.schedule.ui.components.AppleConfirmDialog
 import cn.edu.szai.schedule.ui.components.AppleInsetGroupedSection
 import cn.edu.szai.schedule.ui.components.AppleSettingsRow
 import cn.edu.szai.schedule.ui.components.AppleSheetHeader
 import cn.edu.szai.schedule.ui.components.AppleSheetShape
 import cn.edu.szai.schedule.ui.theme.AppleTheme
-import com.google.gson.JsonParser
 
 private const val DESKTOP_UA =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+
+private data class PendingSslPrompt(
+    val handler: SslErrorHandler,
+    val url: String
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @SuppressLint("SetJavaScriptEnabled")
@@ -101,6 +112,7 @@ fun EduWebViewImportScreen(
     onExtractPayload: (payloadJson: String, onDone: (ParseResult) -> Unit) -> Unit
 ) {
     val colors = AppleTheme.colors
+    val context = LocalContext.current
     val focusManager = LocalFocusManager.current
 
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
@@ -116,36 +128,26 @@ fun EduWebViewImportScreen(
     var sniffedNotice by remember { mutableStateOf<String?>(null) }
     var diagnosticBanner by remember { mutableStateOf<String?>(null) }
     var showQuickPortals by remember { mutableStateOf(false) }
+    var pendingSslPrompt by remember { mutableStateOf<PendingSslPrompt?>(null) }
 
     val triggerExtraction: () -> Unit = {
         val wv = webViewRef
         if (wv != null && !isExtracting) {
             isExtracting = true
             diagnosticBanner = null
-            wv.evaluateJavascript(WebViewExtractorJs.EXTRACTOR_JS) { rawResult ->
-                val unescapedJson = decodeJsStringResult(rawResult)
-                if (unescapedJson.isNullOrBlank()) {
-                    isExtracting = false
-                    diagnosticBanner = "页面尚未加载完成或无法读取内容，请等待加载完成后重试。"
-                } else {
-                    onExtractPayload(unescapedJson) { result ->
-                        isExtracting = false
-                        if (result.courses.isEmpty()) {
-                            diagnosticBanner = result.diagnostic.ifBlank {
-                                "暂未识别到课表，请确认已打开「我的课表」页面或切换电脑版后重试。"
-                            }
-                        } else {
-                            sniffedNotice = null
-                        }
-                    }
-                }
-            }
+            wv.evaluateJavascript(WebViewExtractorJs.ASYNC_EXTRACTOR_JS, null)
         }
     }
 
     DisposableEffect(Unit) {
         onDispose {
-            webViewRef?.destroy()
+            pendingSslPrompt?.handler?.cancel()
+            pendingSslPrompt = null
+            webViewRef?.apply {
+                stopLoading()
+                removeJavascriptInterface("SzaiBridge")
+                destroy()
+            }
             webViewRef = null
         }
     }
@@ -174,7 +176,7 @@ fun EduWebViewImportScreen(
             ) {
                 Text(
                     text = "完成",
-                    fontSize = 15.5.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.systemBlue
                 )
@@ -186,8 +188,8 @@ fun EduWebViewImportScreen(
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .height(36.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .height(35.dp)
+                    .clip(RoundedCornerShape(11.dp))
                     .background(colors.segmentedTrack)
                     .padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -205,7 +207,7 @@ fun EduWebViewImportScreen(
                     singleLine = true,
                     textStyle = TextStyle(
                         color = colors.label,
-                        fontSize = 13.5.sp
+                        fontSize = 13.sp
                     ),
                     cursorBrush = SolidColor(colors.systemBlue),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
@@ -248,13 +250,19 @@ fun EduWebViewImportScreen(
         }
 
         // =====================================================================
-        // WEBVIEW CANVAS + FLOATING SMART SNIFFER / DIAGNOSTIC BANNERS
+        // WEBVIEW CANVAS (EXPLICIT MATCH_PARENT TO PREVENT COMPOSE BLANK SURFACE)
         // =====================================================================
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
                     WebView(ctx).apply {
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                        setBackgroundColor(android.graphics.Color.WHITE)
+
                         val cm = CookieManager.getInstance()
                         cm.setAcceptCookie(true)
                         cm.setAcceptThirdPartyCookies(this, true)
@@ -262,23 +270,56 @@ fun EduWebViewImportScreen(
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
                         settings.databaseEnabled = true
+                        settings.allowFileAccess = true
+                        settings.allowContentAccess = true
                         settings.useWideViewPort = true
                         settings.loadWithOverviewMode = true
+                        settings.setSupportZoom(true)
                         settings.builtInZoomControls = true
                         settings.displayZoomControls = false
-                        settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                        // Allow HTTP sub-resources on HTTPS school portal pages (SZAI index.js uses mixed links)
+                        settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
                         settings.javaScriptCanOpenWindowsAutomatically = true
-                        settings.setSupportMultipleWindows(false)
+                        // Enable multi-window so <a target="_blank"> in SZAI fusion portal is caught cleanly
+                        settings.setSupportMultipleWindows(true)
+                        settings.cacheMode = WebSettings.LOAD_DEFAULT
 
-                        val defaultMobileUa = settings.userAgentString
-                        tag = defaultMobileUa
+                        // Strip "; wv" token so campus WAF & Wisedu Ehall treat WebView as standard Chrome
+                        val cleanMobileUa = settings.userAgentString
+                            .replace("; wv", "")
+                            .replace("Version/4.0 ", "")
+                        settings.userAgentString = cleanMobileUa
+                        tag = cleanMobileUa
 
                         addJavascriptInterface(
                             object {
                                 @JavascriptInterface
                                 fun onTimetableSniffed(url: String, size: Int) {
                                     post {
-                                        sniffedNotice = "已自动捕获教务课表接口数据，点击即可预览导入"
+                                        if (url.isNotBlank() && size > 0) {
+                                            sniffedNotice = "已自动捕获教务课表数据，点击即可预览导入"
+                                        }
+                                    }
+                                }
+
+                                @JavascriptInterface
+                                fun onExtractedPayload(payloadJson: String) {
+                                    post {
+                                        if (payloadJson.isBlank()) {
+                                            isExtracting = false
+                                            diagnosticBanner = "页面尚未加载完成或无法读取内容，请稍候重试。"
+                                        } else {
+                                            onExtractPayload(payloadJson) { result ->
+                                                isExtracting = false
+                                                if (result.courses.isEmpty()) {
+                                                    diagnosticBanner = result.diagnostic.ifBlank {
+                                                        "暂未识别到课表，请确认已登录成功并进入「我的课表」页面后再试。"
+                                                    }
+                                                } else {
+                                                    sniffedNotice = null
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             },
@@ -294,9 +335,75 @@ fun EduWebViewImportScreen(
                             override fun onReceivedTitle(view: WebView?, title: String?) {
                                 if (!title.isNullOrBlank()) pageTitle = title
                             }
+
+                            // Intercept <a target="_blank"> & window.open() in SZAI fusion portal!
+                            override fun onCreateWindow(
+                                view: WebView?,
+                                isDialog: Boolean,
+                                isUserGesture: Boolean,
+                                resultMsg: Message?
+                            ): Boolean {
+                                val tempWebView = WebView(ctx).apply {
+                                    webViewClient = object : WebViewClient() {
+                                        override fun shouldOverrideUrlLoading(
+                                            v: WebView?,
+                                            request: WebResourceRequest?
+                                        ): Boolean {
+                                            val target = request?.url?.toString()
+                                            if (!target.isNullOrBlank() &&
+                                                (target.startsWith("http://", true) || target.startsWith("https://", true))
+                                            ) {
+                                                view?.loadUrl(target)
+                                            }
+                                            v?.destroy()
+                                            return true
+                                        }
+                                    }
+                                }
+                                val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                                transport.webView = tempWebView
+                                resultMsg.sendToTarget()
+                                return true
+                            }
+
+                            override fun onJsAlert(
+                                view: WebView?,
+                                url: String?,
+                                message: String?,
+                                result: JsResult?
+                            ): Boolean {
+                                if (!message.isNullOrBlank()) {
+                                    diagnosticBanner = message
+                                }
+                                result?.confirm()
+                                return true
+                            }
+
+                            override fun onJsConfirm(
+                                view: WebView?,
+                                url: String?,
+                                message: String?,
+                                result: JsResult?
+                            ): Boolean {
+                                result?.confirm()
+                                return true
+                            }
                         }
 
                         webViewClient = object : WebViewClient() {
+                            override fun shouldOverrideUrlLoading(
+                                view: WebView?,
+                                request: WebResourceRequest?
+                            ): Boolean {
+                                val target = request?.url?.toString() ?: return false
+                                // Keep all http/https navigation inside WebView natively (preserves CAS SSO redirects & cookies)
+                                if (target.startsWith("http://", true) || target.startsWith("https://", true)) {
+                                    return false
+                                }
+                                // Safely absorb custom app schemes (cpdaily://, weixin://, intent://) so they never show blank error pages
+                                return true
+                            }
+
                             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                                 isLoading = true
                                 diagnosticBanner = null
@@ -306,18 +413,28 @@ fun EduWebViewImportScreen(
                                 }
                                 canGoBack = view?.canGoBack() == true
                                 canGoForward = view?.canGoForward() == true
-                                view?.evaluateJavascript(WebViewExtractorJs.SNIFFER_JS, null)
                             }
 
                             override fun onPageFinished(view: WebView?, url: String?) {
                                 isLoading = false
+                                CookieManager.getInstance().flush()
                                 if (!url.isNullOrBlank()) {
                                     currentUrl = url
                                     addressInput = url
                                 }
                                 canGoBack = view?.canGoBack() == true
                                 canGoForward = view?.canGoForward() == true
+                                view?.evaluateJavascript(WebViewExtractorJs.MOBILE_LAYOUT_FIX_JS, null)
                                 view?.evaluateJavascript(WebViewExtractorJs.SNIFFER_JS, null)
+
+                                // If user just landed on logged-in SZAI fusion portal, proactively prompt!
+                                val u = url.orEmpty().lowercase()
+                                if (u.contains("ehall.szai.edu.cn/new/indexszai.html") ||
+                                    u.contains("ehall.szai.edu.cn/jwapp/sys/wdkb") ||
+                                    u.contains("ehallapp.szai.edu.cn/jwapp/sys/wdkb")
+                                ) {
+                                    sniffedNotice = "已进入苏农教务页面，登录完成后点底部「抓取当前页课表」即可一键同步"
+                                }
                             }
 
                             override fun onReceivedError(
@@ -326,7 +443,7 @@ fun EduWebViewImportScreen(
                                 error: WebResourceError?
                             ) {
                                 if (request?.isForMainFrame == true) {
-                                    diagnosticBanner = "页面暂时无法打开：${error?.description ?: "网络连接失败"}。若您当前不在校园网内，请点左下角「入口」切换校外 WebVPN 访问。"
+                                    diagnosticBanner = "页面暂时无法打开（${error?.description ?: "网络超时"}）。若不在校园网或代理拦截，请点左下角「入口」切换「校外官方 VPN」或「备用线路」。"
                                 }
                             }
 
@@ -335,8 +452,11 @@ fun EduWebViewImportScreen(
                                 handler: SslErrorHandler?,
                                 error: SslError?
                             ) {
-                                handler?.cancel()
-                                diagnosticBanner = "该页面 HTTPS 证书校验未通过，为保护您的账号安全已拦截。建议改用学校官方融合门户或 WebVPN 入口访问。"
+                                if (handler == null) return
+                                val errUrl = error?.url ?: currentUrl
+                                // Ask user explicitly instead of silently cancelling into a blank white screen
+                                pendingSslPrompt?.handler?.cancel()
+                                pendingSslPrompt = PendingSslPrompt(handler, errUrl)
                             }
                         }
 
@@ -356,7 +476,7 @@ fun EduWebViewImportScreen(
                     .padding(horizontal = 14.dp, vertical = 12.dp)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(15.dp),
                     color = colors.systemGreen,
                     shadowElevation = 8.dp,
                     modifier = Modifier
@@ -364,27 +484,28 @@ fun EduWebViewImportScreen(
                         .clickable { triggerExtraction() }
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.AutoAwesome,
                             contentDescription = null,
                             tint = Color.White,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(17.dp)
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
                             text = sniffedNotice.orEmpty(),
                             color = Color.White,
-                            fontSize = 13.sp,
+                            fontSize = 12.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f)
                         )
+                        Spacer(Modifier.width(6.dp))
                         Text(
-                            text = "导入",
+                            text = "抓取",
                             color = Color.White,
-                            fontSize = 13.sp,
+                            fontSize = 12.5.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
@@ -405,22 +526,22 @@ fun EduWebViewImportScreen(
                     .padding(horizontal = 14.dp, vertical = 12.dp)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(15.dp),
                     color = colors.glassSurface,
                     shadowElevation = 8.dp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(0.75.dp, colors.glassBorder, RoundedCornerShape(16.dp))
+                        .border(0.75.dp, colors.glassBorder, RoundedCornerShape(15.dp))
                 ) {
                     Row(
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier.padding(13.dp),
                         verticalAlignment = Alignment.Top
                     ) {
                         Text(
                             text = diagnosticBanner.orEmpty(),
                             color = colors.label,
-                            fontSize = 12.5.sp,
-                            lineHeight = 18.sp,
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
                             modifier = Modifier.weight(1f)
                         )
                         Spacer(Modifier.width(8.dp))
@@ -438,7 +559,7 @@ fun EduWebViewImportScreen(
         }
 
         // =====================================================================
-        // SAFARI BOTTOM FROSTED ACTION BAR
+        // SOLID BOTTOM SAFARI ACTION BAR
         // =====================================================================
         HorizontalDivider(thickness = 0.5.dp, color = colors.separator)
         Row(
@@ -469,7 +590,7 @@ fun EduWebViewImportScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.MenuBook,
+                    imageVector = Icons.AutoMirrored.Rounded.MenuBook,
                     contentDescription = "苏农入口",
                     tint = colors.systemBlue,
                     modifier = Modifier.size(19.dp)
@@ -513,8 +634,8 @@ fun EduWebViewImportScreen(
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .height(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .height(39.dp)
+                    .clip(RoundedCornerShape(11.dp))
                     .background(colors.systemBlue)
                     .clickable(enabled = !isExtracting) { triggerExtraction() }
                     .padding(horizontal = 12.dp),
@@ -525,13 +646,13 @@ fun EduWebViewImportScreen(
                     CircularProgressIndicator(
                         color = Color.White,
                         strokeWidth = 2.dp,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(15.dp)
                     )
                     Spacer(Modifier.width(7.dp))
                     Text(
-                        text = "正在识别...",
+                        text = "正在抓取...",
                         color = Color.White,
-                        fontSize = 13.5.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1
                     )
@@ -540,13 +661,13 @@ fun EduWebViewImportScreen(
                         imageVector = Icons.Rounded.Download,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(17.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                     Spacer(Modifier.width(5.dp))
                     Text(
                         text = "抓取当前页课表",
                         color = Color.White,
-                        fontSize = 13.5.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -554,6 +675,26 @@ fun EduWebViewImportScreen(
                 }
             }
         }
+    }
+
+    // Explicit User-Controlled SSL Warning Dialog (prevents silent white screen on campus certs)
+    pendingSslPrompt?.let { prompt ->
+        val host = try { Uri.parse(prompt.url).host ?: prompt.url } catch (_: Exception) { prompt.url }
+        AppleConfirmDialog(
+            title = "校园网站证书提示",
+            message = "当前访问的 $host 证书链未被本机系统完全信任（高校内网或模拟器常见）。确认这是学校官方地址后可继续访问。",
+            confirmText = "继续访问",
+            cancelText = "取消",
+            isDestructive = false,
+            onDismiss = {
+                prompt.handler.cancel()
+                pendingSslPrompt = null
+            },
+            onConfirm = {
+                prompt.handler.proceed()
+                pendingSslPrompt = null
+            }
+        )
     }
 
     // Quick Switch SZAI Portal Bottom Sheet
@@ -576,7 +717,10 @@ fun EduWebViewImportScreen(
                     cancelText = "关闭",
                     onCancel = { showQuickPortals = false }
                 )
-                Column(modifier = Modifier.padding(16.dp)) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                     AppleInsetGroupedSection {
                         DefaultSzaiData.szaiPortals.forEachIndexed { idx, preset ->
                             AppleSettingsRow(
@@ -585,10 +729,27 @@ fun EduWebViewImportScreen(
                                 showDivider = idx < DefaultSzaiData.szaiPortals.lastIndex,
                                 onClick = {
                                     showQuickPortals = false
+                                    diagnosticBanner = null
+                                    sniffedNotice = null
                                     webViewRef?.loadUrl(preset.url)
                                 }
                             )
                         }
+                    }
+                    AppleInsetGroupedSection {
+                        AppleSettingsRow(
+                            title = "用手机系统浏览器打开当前页",
+                            subtitle = "如内置页受限，可在外部浏览器保存课表网页后导入",
+                            icon = Icons.Rounded.OpenInBrowser,
+                            iconBgColor = colors.systemBlue,
+                            showDivider = false,
+                            onClick = {
+                                showQuickPortals = false
+                                try {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(currentUrl)))
+                                } catch (_: Exception) {}
+                            }
+                        )
                     }
                 }
             }
@@ -616,16 +777,5 @@ private fun ToolbarIconBtn(
             tint = if (enabled) colors.systemBlue else colors.tertiaryLabel,
             modifier = Modifier.size(20.dp)
         )
-    }
-}
-
-/** Properly decodes the JSON-encoded string returned by Android WebView.evaluateJavascript. */
-private fun decodeJsStringResult(raw: String?): String? {
-    if (raw.isNullOrBlank() || raw == "null") return null
-    return try {
-        val el = JsonParser.parseString(raw)
-        if (el.isJsonPrimitive && el.asJsonPrimitive.isString) el.asString else raw
-    } catch (_: Exception) {
-        raw.trim('"')
     }
 }

@@ -206,4 +206,74 @@ class EduScheduleParserTest {
         assertEquals("西园教学楼A302", c.location)
         assertEquals("陈明远", c.teacher)
     }
+
+    @Test
+    fun testSzaiFusionPortalGetWdkbxxMultiWeekParsing() {
+        val payload = """
+            {
+              "title": "苏州农业职业技术学院",
+              "url": "https://ehall.szai.edu.cn/new/indexszai.html",
+              "tableCount": 0,
+              "frameCount": 0,
+              "captured": [],
+              "domCourses": [],
+              "frames": [],
+              "szaiTerm": {
+                "XN": "2026",
+                "XQ": "1",
+                "DQZC": 15,
+                "ZZC": 20,
+                "XQKSRQ": "2026-08-31"
+              },
+              "szaiWeeks": [
+                {
+                  "zc": 1,
+                  "data": [
+                    {
+                      "day": 1,
+                      "kcxx": [
+                        {"KCMC": "现代园艺技术", "KSJC": 1, "JSJC": 2, "JSDM": "西园教学楼A302@001", "SKJS": "陈明远"}
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "zc": 2,
+                  "data": [
+                    {
+                      "day": 1,
+                      "kcxx": [
+                        {"KCMC": "现代园艺技术", "KSJC": 1, "JSJC": 2, "JSDM": "西园教学楼A302@001", "SKJS": "陈明远"}
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "zc": 3,
+                  "data": [
+                    {
+                      "day": 1,
+                      "kcxx": [
+                        {"KCMC": "现代园艺技术", "KSJC": 1, "JSJC": 2, "JSDM": "西园教学楼A302@001", "SKJS": "陈明远"}
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val res = EduScheduleParser.parseFromWebPayload(payload)
+        assertEquals(1, res.courses.size)
+        assertEquals("2026-2027学年 第一学期", res.detectedTermName)
+        assertEquals("2026-08-31", res.detectedStartDate)
+        val c = res.courses.first()
+        assertEquals("现代园艺技术", c.name)
+        assertEquals("西园教学楼A302", c.location)
+        assertEquals("陈明远", c.teacher)
+        assertEquals(1, c.dayOfWeek)
+        assertEquals(1, c.startSection)
+        assertEquals(2, c.endSection)
+        assertEquals(listOf(1, 2, 3), c.weeks)
+    }
 }

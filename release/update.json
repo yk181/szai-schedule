@@ -1,11 +1,11 @@
 {
-    "versionCode":  8,
-    "versionName":  "1.2.1",
-    "title":  "发现新版本 v1.2.1",
-    "releaseNotes":  "1. 移除周课表中的午休与晚间横条分隔带，恢复苹果日历极简连贯网格视觉",
-    "apkUrl":  "https://github.com/yk181/szai-schedule/releases/download/v1.2.1/szai-schedule-v1.2.1.apk",
-    "sha256":  "8d27ac68245164695398b5632f399c1919c551ec61cee1332c2463b986d2d271",
-    "fileSizeBytes":  1999467,
+    "versionCode":  9,
+    "versionName":  "1.2.2",
+    "title":  "发现新版本 v1.2.2",
+    "releaseNotes":  "1. 彻底修复苏农融合门户内置浏览器白屏与加载不出来问题（移除导致硬件渲染白屏的动画包裹、显式全屏布局、修复 target=_blank 新窗口拦截、允许混合内容并清理 WebView UA 标识）\n2. 校对并更新苏州农职院全部官方有效入口：新增「一键直达·我的课表」、修复「融合服务平台登录直达」「校外官方 VPN (vpn.szai.edu.cn)」与「ehallapp 备用线路」\n3. 深度适配苏州农职院融合门户专属课表接口 (getXnxqzc.do + getWdkbxx.do)，登录后可一键自动同步全学期课表及官方开学日期\n4. 优化校园证书提示为可交互确认弹窗，并支持在手机外部浏览器打开当前页",
+    "apkUrl":  "https://github.com/yk181/szai-schedule/releases/download/v1.2.2/szai-schedule-v1.2.2.apk",
+    "sha256":  "30f7aeccb9752ea2fd8426bae8efde52036f729a43a2c8bd58ccc2c5a87ffadc",
+    "fileSizeBytes":  2003563,
     "publishedAt":  "2026-12-09",
     "forceUpdate":  false
 }

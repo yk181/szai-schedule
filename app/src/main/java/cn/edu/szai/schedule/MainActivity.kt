@@ -344,22 +344,17 @@ private fun SzaiScheduleRoot(viewModel: ScheduleViewModel, isDarkTheme: Boolean)
         }
 
         // Fullscreen Safari-style Academic WebView Importer Overlay
-        AnimatedVisibility(
-            visible = activeWebPortal != null,
-            enter = slideInVertically { it / 2 } + fadeIn(),
-            exit = slideOutVertically { it / 2 } + fadeOut()
-        ) {
-            val portal = activeWebPortal
-            if (portal != null) {
-                EduWebViewImportScreen(
-                    initialUrl = portal.first,
-                    initialTitle = portal.second,
-                    onClose = { activeWebPortal = null },
-                    onExtractPayload = { payloadJson, onDone ->
-                        viewModel.parseWebViewPayload(payloadJson, onDone)
-                    }
-                )
-            }
+        // Rendered directly without alpha/slide AnimatedVisibility so hardware WebView surface never renders blank!
+        val portal = activeWebPortal
+        if (portal != null) {
+            EduWebViewImportScreen(
+                initialUrl = portal.first,
+                initialTitle = portal.second,
+                onClose = { activeWebPortal = null },
+                onExtractPayload = { payloadJson, onDone ->
+                    viewModel.parseWebViewPayload(payloadJson, onDone)
+                }
+            )
         }
 
         // Dynamic Island-inspired Top Toast Banner

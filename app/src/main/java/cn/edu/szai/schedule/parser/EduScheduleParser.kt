@@ -30,6 +30,16 @@ object EduScheduleParser {
             val pageTitle = root.optString("title")
             val pageUrl = root.optString("url")
 
+            // 0. SZAI Exclusive Fusion Portal API (getXnxqzc.do + getWdkbxx.do across all weeks!)
+            val szaiWeeks = root.getAsJsonArray("szaiWeeks")
+            if (szaiWeeks != null && szaiWeeks.size() > 0) {
+                val szaiTerm = root.optObject("szaiTerm")
+                val res = parseSzaiFusionWeeks(szaiWeeks, szaiTerm)
+                if (res.courses.isNotEmpty()) {
+                    return res.copy(courses = normalizeAndColorize(res.courses))
+                }
+            }
+
             // 1. Sniffed XHR/Fetch API responses (highest precision!)
             val captured = root.getAsJsonArray("captured")
             if (captured != null) {
@@ -148,6 +158,104 @@ object EduScheduleParser {
             emptyList(),
             "未识别",
             "未能从提供的内容中识别出课程信息。建议使用内置教务浏览器打开「我的课表」后一键抓取，或导入标准 JSON/HTML/CSV 课表文件。"
+        )
+    }
+
+    // =========================================================================
+    // 0. SUZHOU POLYTECHNIC INSTITUTE OF AGRICULTURE (苏农融合门户专属接口解析)
+    // =========================================================================
+
+    /**
+     * Parses the aggregated multi-week payload from SZAI's official fusion portal APIs:
+     *   - getXnxqzc.do -> { XN: "2026", XQ: "1", DQZC: 15, ZZC: 20, XQKSRQ: "2026-08-31" }
+     *   - getWdkbxx.do -> { data: [ { day: 1, kcxx: [ { KCMC, KSJC, JSJC, JSDM: "教室@...", SKJS/JSXM } ] } ] }
+     */
+    fun parseSzaiFusionWeeks(szaiWeeks: JsonArray, szaiTerm: JsonObject? = null): ParseResult {
+        data class SessionKey(
+            val name: String,
+            val day: Int,
+            val startSec: Int,
+            val endSec: Int,
+            val location: String,
+            val teacher: String
+        )
+
+        val mergedWeeks = LinkedHashMap<SessionKey, MutableSet<Int>>()
+        for (weekEl in szaiWeeks) {
+            if (!weekEl.isJsonObject) continue
+            val weekObj = weekEl.asJsonObject
+            val zc = weekObj.optInt("zc", 0)
+            if (zc !in 1..25) continue
+            val daysArr = weekObj.getAsJsonArray("data") ?: continue
+
+            for (dayEl in daysArr) {
+                if (!dayEl.isJsonObject) continue
+                val dayObj = dayEl.asJsonObject
+                val day = parseDayOfWeek(dayObj.firstNonBlank("day", "XQJ", "SKXQ"))
+                if (day !in 1..7) continue
+                val kcxxArr = dayObj.getAsJsonArray("kcxx") ?: continue
+
+                for (kcEl in kcxxArr) {
+                    if (!kcEl.isJsonObject) continue
+                    val kc = kcEl.asJsonObject
+                    val rawName = kc.firstNonBlank("KCMC", "KCM", "kcmc")
+                    if (rawName.isBlank()) continue
+                    val startSec = kc.optInt("KSJC", 0)
+                    val endSec = kc.optInt("JSJC", startSec).coerceAtLeast(startSec)
+                    if (startSec !in 1..14) continue
+
+                    // Per SZAI index.js: JSDM format is "教室名@..." (e.g. "西园A302@...")
+                    val rawJsdm = kc.firstNonBlank("JSDM", "JASMC", "JXDD", "CDMC")
+                    val locationPart = rawJsdm.substringBefore("@").trim()
+                    val teacher = kc.firstNonBlank("SKJS", "JSXM", "JSM", "XM", "RKJS")
+                        .ifBlank {
+                            // Sometimes teacher sits after '@' if JSDM encodes "room@teacher"
+                            val afterAt = rawJsdm.substringAfter("@", "").trim()
+                            if (looksLikeTeacherName(afterAt)) afterAt else ""
+                        }
+
+                    val key = SessionKey(
+                        name = cleanCourseName(rawName),
+                        day = day,
+                        startSec = startSec.coerceIn(1, 12),
+                        endSec = endSec.coerceIn(startSec.coerceIn(1, 12), 12),
+                        location = cleanField(locationPart),
+                        teacher = cleanField(teacher)
+                    )
+                    mergedWeeks.getOrPut(key) { sortedSetOf() }.add(zc)
+                }
+            }
+        }
+
+        val courses = mergedWeeks.entries.map { (k, weeksSet) ->
+            Course(
+                name = k.name,
+                teacher = k.teacher,
+                location = k.location,
+                dayOfWeek = k.day,
+                startSection = k.startSec,
+                endSection = k.endSec,
+                weeks = weeksSet.toList().sorted()
+            )
+        }
+
+        val xn = szaiTerm?.firstNonBlank("XN").orEmpty()
+        val xq = szaiTerm?.firstNonBlank("XQ").orEmpty()
+        val termLabel = if (xn.isNotBlank()) {
+            val nextYear = xn.toIntOrNull()?.plus(1)?.toString().orEmpty()
+            val xqText = if (xq == "1") "第一学期" else if (xq == "2") "第二学期" else "第${xq}学期"
+            if (nextYear.isNotBlank()) "$xn-${nextYear}学年 $xqText" else "${xn}学年 $xqText"
+        } else null
+
+        val rawStartDate = szaiTerm?.firstNonBlank("XQKSRQ")?.take(10)
+            ?.takeIf { Regex("""^\d{4}-\d{2}-\d{2}$""").matches(it) }
+
+        return ParseResult(
+            courses = courses,
+            sourceType = "苏农融合服务平台（官方接口直捕）",
+            diagnostic = "已通过苏州农职院融合门户官方接口自动同步全学期课表。",
+            detectedTermName = termLabel,
+            detectedStartDate = rawStartDate
         )
     }
 

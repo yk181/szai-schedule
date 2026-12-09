@@ -487,9 +487,23 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
             dismissPendingImport()
             return
         }
+        val detectedStart = _uiState.value.pendingImport?.detectedStartDate
+            ?.let { ScheduleDateUtils.parseDate(it) }
+            ?.let { ScheduleDateUtils.formatDate(ScheduleDateUtils.toMonday(it)) }
+
         when (mode) {
             ImportMode.REPLACE_CURRENT -> {
-                updateActiveSchedule { it.copy(courses = selectedCourses) }
+                updateActiveSchedule { table ->
+                    table.copy(
+                        courses = selectedCourses,
+                        semesterStartDate = detectedStart ?: table.semesterStartDate
+                    )
+                }
+                if (detectedStart != null) {
+                    val active = _uiState.value.activeSchedule
+                    val curWeek = ScheduleDateUtils.calculateCurrentWeek(detectedStart, active.totalWeeks)
+                    _uiState.update { it.copy(currentWeek = curWeek, selectedWeek = curWeek) }
+                }
                 showToast("已成功导入 ${selectedCourses.size} 门课程（覆盖当前课表）")
             }
             ImportMode.MERGE_CURRENT -> {
@@ -511,7 +525,7 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
                 val newTable = ScheduleTable(
                     id = UUID.randomUUID().toString(),
                     name = name,
-                    semesterStartDate = _uiState.value.activeSchedule.semesterStartDate,
+                    semesterStartDate = detectedStart ?: _uiState.value.activeSchedule.semesterStartDate,
                     totalWeeks = 20,
                     courses = selectedCourses
                 )

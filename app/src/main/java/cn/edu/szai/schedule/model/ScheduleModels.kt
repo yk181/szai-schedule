@@ -108,7 +108,8 @@ data class ParseResult(
     val courses: List<Course>,
     val sourceType: String,
     val diagnostic: String = "",
-    val detectedTermName: String? = null
+    val detectedTermName: String? = null,
+    val detectedStartDate: String? = null
 )
 
 object ScheduleDateUtils {
@@ -254,44 +255,44 @@ object ScheduleDateUtils {
 object DefaultSzaiData {
     val szaiPortals: List<PortalPreset> = listOf(
         PortalPreset(
-            id = "ehall",
-            title = "融合服务门户 (Ehall)",
-            subtitle = "统一身份认证登录 · 进入「我的课表」即可一键导入",
-            url = "https://ehall.szai.edu.cn",
-            badge = "推荐",
+            id = "wdkb_direct",
+            title = "一键直达 · 我的课表",
+            subtitle = "统一身份认证登录后直接进入苏农「我的课表」页面",
+            url = "https://ehall.szai.edu.cn/jwapp/sys/wdkb/*default/index.do",
+            badge = "最推荐",
             accentHex = 0xFF007AFF
+        ),
+        PortalPreset(
+            id = "ehall",
+            title = "苏农融合服务平台 (登录直达)",
+            subtitle = "直达统一身份认证登录，进入融合门户后即可自动抓取全学期课表",
+            url = "https://ehall.szai.edu.cn/login?service=https://ehall.szai.edu.cn/new/indexszai.html",
+            badge = "融合门户",
+            accentHex = 0xFF34C759
+        ),
+        PortalPreset(
+            id = "ehallapp_wdkb",
+            title = "苏农课表备用线路 (ehallapp)",
+            subtitle = "融合平台课表应用备用节点，主线路拥堵时可切换",
+            url = "https://ehallapp.szai.edu.cn/jwapp/sys/wdkb/*default/index.do",
+            badge = "备用",
+            accentHex = 0xFF5856D6
+        ),
+        PortalPreset(
+            id = "vpn",
+            title = "校外远程接入 (官方 VPN)",
+            subtitle = "不在校园网时通过学校官方 vpn.szai.edu.cn 访问校内系统",
+            url = "https://vpn.szai.edu.cn",
+            badge = "校外",
+            accentHex = 0xFFAF52DE
         ),
         PortalPreset(
             id = "portal_home",
             title = "苏州农职院官网",
-            subtitle = "从学校主页顶部直达融合门户、教务系统与办事大厅",
-            url = "https://www.szai.edu.cn",
+            subtitle = "访问学校官方网站主页查阅校历、教务通知与各类入口",
+            url = "https://www.szai.edu.cn/",
             badge = "官网",
-            accentHex = 0xFF34C759
-        ),
-        PortalPreset(
-            id = "jw",
-            title = "教务管理系统",
-            subtitle = "直连校内教务综合信息服务平台查询学生个人课表",
-            url = "https://jw.szai.edu.cn",
-            badge = "教务",
-            accentHex = 0xFF5856D6
-        ),
-        PortalPreset(
-            id = "jwc",
-            title = "教务处主页",
-            subtitle = "查阅最新学期校历、上课作息时间与教务通知",
-            url = "https://www.szai.edu.cn/jwc/",
-            badge = "校历",
             accentHex = 0xFFFF9500
-        ),
-        PortalPreset(
-            id = "webvpn",
-            title = "校外 WebVPN 入口",
-            subtitle = "不在校园网时通过学校 VPN 访问校内教务系统",
-            url = "https://webvpn.szai.edu.cn",
-            badge = "校外",
-            accentHex = 0xFFAF52DE
         )
     )
 
