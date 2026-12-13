@@ -1,6 +1,8 @@
 package cn.edu.szai.schedule.data
 
 import android.content.Context
+import android.system.ErrnoException
+import android.system.Os
 import cn.edu.szai.schedule.model.AppSettings
 import cn.edu.szai.schedule.model.CountdownEvent
 import cn.edu.szai.schedule.model.DefaultSzaiData
@@ -8,128 +10,132 @@ import cn.edu.szai.schedule.model.ScheduleDateUtils
 import cn.edu.szai.schedule.model.ScheduleTable
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
-import com.google.gson.reflect.TypeToken
 import java.io.File
+import java.io.IOException
 import java.text.SimpleDateFormat
-import java.util.Calendar
+import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 data class PersistedScheduleState(
     val activeScheduleId: String,
     val schedules: List<ScheduleTable>
 )
 
-class ScheduleRepository(private val context: Context) {
+class ScheduleRepository internal constructor(
+    directory: File,
+    private val replace: (File, File) -> Unit
+) {
+    constructor(context: Context) : this(context.filesDir, { source, target ->
+        try {
+            // Android's same-directory rename replaces the destination atomically or throws.
+            Os.rename(source.path, target.path)
+        } catch (error: ErrnoException) {
+            throw IOException("无法保存 ${target.name}", error)
+        }
+    })
+
+    private companion object {
+        // The app, reminders and widgets construct separate repository instances.
+        val diskLock = Any()
+    }
 
     private val gson: Gson = GsonBuilder().setPrettyPrinting().create()
-    private val schedulesFile: File get() = File(context.filesDir, "szai_schedules_v1.json")
-    private val settingsFile: File get() = File(context.filesDir, "szai_settings_v1.json")
-    private val countdownsFile: File get() = File(context.filesDir, "szai_countdowns_v1.json")
+    private val schedulesFile = File(directory, "szai_schedules_v1.json")
+    private val settingsFile = File(directory, "szai_settings_v1.json")
+    private val countdownsFile = File(directory, "szai_countdowns_v1.json")
 
-    fun loadState(): PersistedScheduleState {
-        if (schedulesFile.exists()) {
+    private fun <T : Any> load(file: File, initial: () -> T, decode: (String) -> T): T = synchronized(diskLock) {
+        // Older releases could leave only a .tmp file after deleting the original.
+        val legacy = File(file.parentFile, "${file.nameWithoutExtension}.tmp")
+        val source = when {
+            file.exists() -> file
+            legacy.exists() -> legacy
+            else -> null
+        }
+        if (source != null) {
             try {
-                val json = schedulesFile.readText(Charsets.UTF_8)
-                val parsed = gson.fromJson(json, PersistedScheduleState::class.java)
-                if (parsed != null && parsed.schedules.isNotEmpty()) {
-                    val activeId = if (parsed.schedules.any { it.id == parsed.activeScheduleId }) {
-                        parsed.activeScheduleId
-                    } else {
-                        parsed.schedules.first().id
-                    }
-                    return parsed.copy(activeScheduleId = activeId)
-                }
+                return@synchronized decode(source.readText(Charsets.UTF_8))
             } catch (_: Exception) {
-                // Fall through to default demo schedule
+                // A read error is not a first launch. Leave the original available for recovery.
+                return@synchronized initial()
             }
         }
+        initial().also {
+            try {
+                save(file, it)
+            } catch (_: IOException) {
+                // Keep the app usable on a full disk. Explicit saves still report the error.
+            }
+        }
+    }
+
+    private fun save(file: File, value: Any) = synchronized(diskLock) {
+        val bytes = gson.toJson(value).toByteArray(Charsets.UTF_8)
+        val pending = File(file.parentFile, "${file.name}.new")
+        try {
+            pending.outputStream().use { output ->
+                output.write(bytes)
+                output.fd.sync()
+            }
+            replace(pending, file)
+        } finally {
+            // Only the uncommitted file can be discarded on failure.
+            if (pending.isFile) pending.delete()
+        }
+    }
+
+    fun loadState(): PersistedScheduleState = load(schedulesFile, initial = {
         val demo = DefaultSzaiData.createSzaiDemoSchedule()
-        val initial = PersistedScheduleState(activeScheduleId = demo.id, schedules = listOf(demo))
-        saveState(initial)
-        return initial
+        PersistedScheduleState(activeScheduleId = demo.id, schedules = listOf(demo))
+    }) { json ->
+        val parsed = gson.fromJson(json, PersistedScheduleState::class.java)
+        val active = parsed.schedules.firstOrNull { it.id == parsed.activeScheduleId } ?: parsed.schedules.first()
+        parsed.copy(activeScheduleId = active.id)
     }
 
-    fun saveState(state: PersistedScheduleState) {
-        val temp = File(context.filesDir, "szai_schedules_v1.tmp")
-        temp.writeText(gson.toJson(state), Charsets.UTF_8)
-        if (schedulesFile.exists()) schedulesFile.delete()
-        temp.renameTo(schedulesFile)
-    }
+    fun saveState(state: PersistedScheduleState) = save(schedulesFile, state)
 
-    fun loadSettings(): AppSettings {
-        if (settingsFile.exists()) {
-            try {
-                val json = settingsFile.readText(Charsets.UTF_8)
-                val parsed = gson.fromJson(json, AppSettings::class.java)
-                if (parsed != null) {
-                    val defaults = AppSettings()
-                    val periods = if (!parsed.periodTimes.isNullOrEmpty() && parsed.periodTimes.size >= 10) {
-                        parsed.periodTimes
-                    } else {
-                        DefaultSzaiData.defaultPeriodTimes()
-                    }
-                    // Guard against Gson leaving newly added fields null or zero when upgrading from older versions
-                    val rawFeed: String? = parsed.updateFeedUrl
-                    val migratedFeed = when {
-                        rawFeed == null -> defaults.updateFeedUrl
-                        rawFeed == "http://192.168.1.157:8765/update.json" -> defaults.updateFeedUrl
-                        else -> rawFeed
-                    }
-                    val migratedAutoCheck = if (rawFeed == null) true else parsed.autoCheckUpdate
-                    val rawBgPath: String? = parsed.backgroundImagePath
-                    val isNewV110FieldMissing = parsed.reminderLeadMinutes <= 0 && parsed.courseCardAlpha <= 0f
-                    return parsed.copy(
-                        periodTimes = periods,
-                        schoolName = parsed.schoolName.ifBlank { defaults.schoolName },
-                        campusName = parsed.campusName.ifBlank { defaults.campusName },
-                        updateFeedUrl = migratedFeed,
-                        autoCheckUpdate = migratedAutoCheck,
-                        reminderLeadMinutes = if (parsed.reminderLeadMinutes in 5..60) parsed.reminderLeadMinutes else defaults.reminderLeadMinutes,
-                        backgroundImagePath = rawBgPath ?: "",
-                        backgroundBlurDp = if (isNewV110FieldMissing) defaults.backgroundBlurDp else parsed.backgroundBlurDp.coerceIn(0f, 24f),
-                        backgroundScrimAlpha = if (isNewV110FieldMissing) defaults.backgroundScrimAlpha else parsed.backgroundScrimAlpha.coerceIn(0f, 0.75f),
-                        courseCardAlpha = if (isNewV110FieldMissing) defaults.courseCardAlpha else parsed.courseCardAlpha.coerceIn(0.45f, 1f),
-                        hapticFeedbackEnabled = if (isNewV110FieldMissing) true else parsed.hapticFeedbackEnabled
-                    )
-                }
-            } catch (_: Exception) {
-                // Fall through to default
-            }
+    fun loadSettings(): AppSettings = load(settingsFile, initial = { AppSettings() }) { json ->
+        val parsed = gson.fromJson(json, AppSettings::class.java)
+        val defaults = AppSettings()
+        val periods = if (!parsed.periodTimes.isNullOrEmpty() && parsed.periodTimes.size >= 10) {
+            parsed.periodTimes
+        } else {
+            DefaultSzaiData.defaultPeriodTimes()
         }
-        val default = AppSettings()
-        saveSettings(default)
-        return default
-    }
-
-    fun saveSettings(settings: AppSettings) {
-        val temp = File(context.filesDir, "szai_settings_v1.tmp")
-        temp.writeText(gson.toJson(settings), Charsets.UTF_8)
-        if (settingsFile.exists()) settingsFile.delete()
-        temp.renameTo(settingsFile)
-    }
-
-    fun loadCountdowns(): List<CountdownEvent> {
-        if (countdownsFile.exists()) {
-            try {
-                val json = countdownsFile.readText(Charsets.UTF_8)
-                val type = object : TypeToken<List<CountdownEvent>>() {}.type
-                val list: List<CountdownEvent>? = gson.fromJson(json, type)
-                if (list != null) return list
-            } catch (_: Exception) {
-                // Fall through
-            }
+        // Guard against Gson leaving newly added fields null or zero when upgrading from older versions
+        val rawFeed: String? = parsed.updateFeedUrl
+        val migratedFeed = when {
+            rawFeed == null -> defaults.updateFeedUrl
+            rawFeed == "http://192.168.1.157:8765/update.json" -> defaults.updateFeedUrl
+            else -> rawFeed
         }
-        val initial = DefaultSzaiData.defaultCountdowns()
-        saveCountdowns(initial)
-        return initial
+        val migratedAutoCheck = if (rawFeed == null) true else parsed.autoCheckUpdate
+        val rawBgPath: String? = parsed.backgroundImagePath
+        val isNewV110FieldMissing = parsed.reminderLeadMinutes <= 0 && parsed.courseCardAlpha <= 0f
+        parsed.copy(
+            periodTimes = periods,
+            schoolName = parsed.schoolName.orEmpty().ifBlank { defaults.schoolName },
+            campusName = parsed.campusName.orEmpty().ifBlank { defaults.campusName },
+            updateFeedUrl = migratedFeed,
+            autoCheckUpdate = migratedAutoCheck,
+            reminderLeadMinutes = if (parsed.reminderLeadMinutes in 5..60) parsed.reminderLeadMinutes else defaults.reminderLeadMinutes,
+            backgroundImagePath = rawBgPath ?: "",
+            backgroundBlurDp = if (isNewV110FieldMissing) defaults.backgroundBlurDp else parsed.backgroundBlurDp.coerceIn(0f, 24f),
+            backgroundScrimAlpha = if (isNewV110FieldMissing) defaults.backgroundScrimAlpha else parsed.backgroundScrimAlpha.coerceIn(0f, 0.75f),
+            courseCardAlpha = if (isNewV110FieldMissing) defaults.courseCardAlpha else parsed.courseCardAlpha.coerceIn(0.45f, 1f),
+            hapticFeedbackEnabled = if (isNewV110FieldMissing) true else parsed.hapticFeedbackEnabled
+        )
     }
 
-    fun saveCountdowns(events: List<CountdownEvent>) {
-        val temp = File(context.filesDir, "szai_countdowns_v1.tmp")
-        temp.writeText(gson.toJson(events), Charsets.UTF_8)
-        if (countdownsFile.exists()) countdownsFile.delete()
-        temp.renameTo(countdownsFile)
+    fun saveSettings(settings: AppSettings) = save(settingsFile, settings)
+
+    fun loadCountdowns(): List<CountdownEvent> = load(countdownsFile, DefaultSzaiData::defaultCountdowns) { json ->
+        gson.fromJson(json, Array<CountdownEvent>::class.java).toList()
     }
+
+    fun saveCountdowns(events: List<CountdownEvent>) = save(countdownsFile, events)
 
     fun exportScheduleToJson(table: ScheduleTable): String {
         return gson.toJson(table)
@@ -138,14 +144,17 @@ class ScheduleRepository(private val context: Context) {
     /** Generates an RFC 5545 .ics calendar file compatible with Apple Calendar & Android Calendar. */
     fun exportScheduleToIcs(table: ScheduleTable, settings: AppSettings): String {
         val sb = StringBuilder()
-        sb.appendLine("BEGIN:VCALENDAR")
-        sb.appendLine("VERSION:2.0")
-        sb.appendLine("PRODID:-//SZAI Schedule//Suzhou Polytechnic Institute of Agriculture//CN")
-        sb.appendLine("CALSCALE:GREGORIAN")
-        sb.appendLine("X-WR-CALNAME:${escapeIcs(table.name)}")
-        sb.appendLine("X-WR-TIMEZONE:Asia/Shanghai")
+        fun line(value: String) { sb.append(value).append("\r\n") }
+        line("BEGIN:VCALENDAR")
+        line("VERSION:2.0")
+        line("PRODID:-//SZAI Schedule//Suzhou Polytechnic Institute of Agriculture//CN")
+        line("CALSCALE:GREGORIAN")
+        line("X-WR-CALNAME:${escapeIcs(table.name)}")
+        line("X-WR-TIMEZONE:Asia/Shanghai")
 
-        val dtStamp = SimpleDateFormat("yyyyMMdd'T'HHmmss'Z'", Locale.US).format(Calendar.getInstance().time)
+        val dtStamp = SimpleDateFormat("yyyyMMdd'T'HHmmss'Z'", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }.format(Date())
         val dateFmt = SimpleDateFormat("yyyyMMdd", Locale.US)
 
         for (course in table.courses) {
@@ -159,25 +168,25 @@ class ScheduleRepository(private val context: Context) {
                 val datePart = dateFmt.format(cal.time)
                 val uid = "${course.id}-w${week}@szai.edu.cn"
 
-                sb.appendLine("BEGIN:VEVENT")
-                sb.appendLine("UID:$uid")
-                sb.appendLine("DTSTAMP:$dtStamp")
-                sb.appendLine("DTSTART;TZID=Asia/Shanghai:${datePart}T${startHm}00")
-                sb.appendLine("DTEND;TZID=Asia/Shanghai:${datePart}T${endHm}00")
-                sb.appendLine("SUMMARY:${escapeIcs(course.name)}")
+                line("BEGIN:VEVENT")
+                line("UID:${escapeIcs(uid)}")
+                line("DTSTAMP:$dtStamp")
+                line("DTSTART;TZID=Asia/Shanghai:${datePart}T${startHm}00")
+                line("DTEND;TZID=Asia/Shanghai:${datePart}T${endHm}00")
+                line("SUMMARY:${escapeIcs(course.name)}")
                 if (course.location.isNotBlank()) {
-                    sb.appendLine("LOCATION:${escapeIcs(course.location)}")
+                    line("LOCATION:${escapeIcs(course.location)}")
                 }
                 val descParts = buildList {
                     if (course.teacher.isNotBlank()) add("教师：${course.teacher}")
                     add("第${week}周 · 第${course.startSection}-${course.endSection}节")
                     if (course.note.isNotBlank()) add(course.note)
                 }
-                sb.appendLine("DESCRIPTION:${escapeIcs(descParts.joinToString(" | "))}")
-                sb.appendLine("END:VEVENT")
+                line("DESCRIPTION:${escapeIcs(descParts.joinToString(" | "))}")
+                line("END:VEVENT")
             }
         }
-        sb.appendLine("END:VCALENDAR")
+        line("END:VCALENDAR")
         return sb.toString()
     }
 
@@ -186,6 +195,8 @@ class ScheduleRepository(private val context: Context) {
             .replace("\\", "\\\\")
             .replace(";", "\\;")
             .replace(",", "\\,")
+            .replace("\r\n", "\n")
+            .replace("\r", "\n")
             .replace("\n", "\\n")
     }
 }

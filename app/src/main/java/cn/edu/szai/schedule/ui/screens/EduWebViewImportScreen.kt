@@ -4,19 +4,19 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
-import android.net.http.SslError
 import android.os.Message
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.JsResult
-import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -65,6 +65,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -86,21 +87,17 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import cn.edu.szai.schedule.model.DefaultSzaiData
 import cn.edu.szai.schedule.model.ParseResult
+import cn.edu.szai.schedule.model.SzaiPortals
 import cn.edu.szai.schedule.parser.WebViewExtractorJs
-import cn.edu.szai.schedule.ui.components.AppleConfirmDialog
 import cn.edu.szai.schedule.ui.components.AppleInsetGroupedSection
 import cn.edu.szai.schedule.ui.components.AppleSettingsRow
 import cn.edu.szai.schedule.ui.components.AppleSheetHeader
 import cn.edu.szai.schedule.ui.components.AppleSheetShape
 import cn.edu.szai.schedule.ui.theme.AppleTheme
+import kotlinx.coroutines.delay
 
 private const val DESKTOP_UA =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
-
-private data class PendingSslPrompt(
-    val handler: SslErrorHandler,
-    val url: String
-)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @SuppressLint("SetJavaScriptEnabled")
@@ -127,22 +124,42 @@ fun EduWebViewImportScreen(
     var isExtracting by remember { mutableStateOf(false) }
     var sniffedNotice by remember { mutableStateOf<String?>(null) }
     var diagnosticBanner by remember { mutableStateOf<String?>(null) }
+    var loadFailure by remember { mutableStateOf<String?>(null) }
     var showQuickPortals by remember { mutableStateOf(false) }
-    var pendingSslPrompt by remember { mutableStateOf<PendingSslPrompt?>(null) }
+
+    BackHandler(enabled = !showQuickPortals) {
+        if (canGoBack) webViewRef?.goBack() else onClose()
+    }
+
+    fun failPage(message: String) {
+        isLoading = false
+        isExtracting = false
+        sniffedNotice = null
+        diagnosticBanner = null
+        loadFailure = message
+    }
 
     val triggerExtraction: () -> Unit = {
         val wv = webViewRef
-        if (wv != null && !isExtracting) {
+        if (wv != null && !isLoading && !isExtracting && loadFailure == null) {
             isExtracting = true
             diagnosticBanner = null
+            sniffedNotice = null
             wv.evaluateJavascript(WebViewExtractorJs.ASYNC_EXTRACTOR_JS, null)
+        }
+    }
+
+    LaunchedEffect(isExtracting) {
+        if (isExtracting) {
+            delay(45_000L)
+            isExtracting = false
+            diagnosticBanner = "抓取超时。请确认已登录并能看到课表，再点抓取重试。"
         }
     }
 
     DisposableEffect(Unit) {
         onDispose {
-            pendingSslPrompt?.handler?.cancel()
-            pendingSslPrompt = null
+            isExtracting = false
             webViewRef?.apply {
                 stopLoading()
                 removeJavascriptInterface("SzaiBridge")
@@ -214,10 +231,12 @@ fun EduWebViewImportScreen(
                     keyboardActions = KeyboardActions(
                         onGo = {
                             focusManager.clearFocus()
-                            val target = addressInput.trim().let {
-                                if (it.startsWith("http://", true) || it.startsWith("https://", true)) it else "https://$it"
+                            val target = SzaiPortals.normalizeUrl(addressInput)
+                            if (target != null) {
+                                webViewRef?.loadUrl(target)
+                            } else {
+                                diagnosticBanner = "请输入有效的 HTTP 或 HTTPS 网址。"
                             }
-                            webViewRef?.loadUrl(target)
                         }
                     ),
                     modifier = Modifier.weight(1f)
@@ -270,15 +289,14 @@ fun EduWebViewImportScreen(
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
                         settings.databaseEnabled = true
-                        settings.allowFileAccess = true
-                        settings.allowContentAccess = true
+                        settings.allowFileAccess = false
+                        settings.allowContentAccess = false
                         settings.useWideViewPort = true
                         settings.loadWithOverviewMode = true
                         settings.setSupportZoom(true)
                         settings.builtInZoomControls = true
                         settings.displayZoomControls = false
-                        // Allow HTTP sub-resources on HTTPS school portal pages (SZAI index.js uses mixed links)
-                        settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                        settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                         settings.javaScriptCanOpenWindowsAutomatically = true
                         // Enable multi-window so <a target="_blank"> in SZAI fusion portal is caught cleanly
                         settings.setSupportMultipleWindows(true)
@@ -296,7 +314,8 @@ fun EduWebViewImportScreen(
                                 @JavascriptInterface
                                 fun onTimetableSniffed(url: String, size: Int) {
                                     post {
-                                        if (url.isNotBlank() && size > 0) {
+                                        if (!isExtracting && loadFailure == null && url.isNotBlank() && size > 0) {
+                                            diagnosticBanner = null
                                             sniffedNotice = "已自动捕获教务课表数据，点击即可预览导入"
                                         }
                                     }
@@ -305,6 +324,8 @@ fun EduWebViewImportScreen(
                                 @JavascriptInterface
                                 fun onExtractedPayload(payloadJson: String) {
                                     post {
+                                        if (!isExtracting || loadFailure != null) return@post
+                                        sniffedNotice = null
                                         if (payloadJson.isBlank()) {
                                             isExtracting = false
                                             diagnosticBanner = "页面尚未加载完成或无法读取内容，请稍候重试。"
@@ -378,19 +399,12 @@ fun EduWebViewImportScreen(
                                 result?.confirm()
                                 return true
                             }
-
-                            override fun onJsConfirm(
-                                view: WebView?,
-                                url: String?,
-                                message: String?,
-                                result: JsResult?
-                            ): Boolean {
-                                result?.confirm()
-                                return true
-                            }
                         }
 
                         webViewClient = object : WebViewClient() {
+                            private val recovery = SzaiPortals.Recovery()
+                            private val mainFrame = SzaiPortals.MainFrameErrors()
+
                             override fun shouldOverrideUrlLoading(
                                 view: WebView?,
                                 request: WebResourceRequest?
@@ -406,6 +420,10 @@ fun EduWebViewImportScreen(
 
                             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                                 isLoading = true
+                                isExtracting = false
+                                pageTitle = initialTitle
+                                loadFailure = null
+                                sniffedNotice = null
                                 diagnosticBanner = null
                                 if (!url.isNullOrBlank()) {
                                     currentUrl = url
@@ -416,6 +434,8 @@ fun EduWebViewImportScreen(
                             }
 
                             override fun onPageFinished(view: WebView?, url: String?) {
+                                val activeUrl = view?.url?.substringBefore('#')
+                                if (activeUrl != null && activeUrl != url?.substringBefore('#')) return
                                 isLoading = false
                                 CookieManager.getInstance().flush()
                                 if (!url.isNullOrBlank()) {
@@ -424,16 +444,40 @@ fun EduWebViewImportScreen(
                                 }
                                 canGoBack = view?.canGoBack() == true
                                 canGoForward = view?.canGoForward() == true
+                                // WebView also calls onPageFinished after HTTP and transport failures.
+                                if (loadFailure != null) return
+                                val status = mainFrame.finished(currentUrl)
+                                if (view != null && (status != null || SzaiPortals.isMissingPageTitle(pageTitle))) {
+                                    showPageError(view, currentUrl, status ?: 404)
+                                    return
+                                }
                                 view?.evaluateJavascript(WebViewExtractorJs.MOBILE_LAYOUT_FIX_JS, null)
                                 view?.evaluateJavascript(WebViewExtractorJs.SNIFFER_JS, null)
 
-                                // If user just landed on logged-in SZAI fusion portal, proactively prompt!
-                                val u = url.orEmpty().lowercase()
-                                if (u.contains("ehall.szai.edu.cn/new/indexszai.html") ||
-                                    u.contains("ehall.szai.edu.cn/jwapp/sys/wdkb") ||
-                                    u.contains("ehallapp.szai.edu.cn/jwapp/sys/wdkb")
-                                ) {
-                                    sniffedNotice = "已进入苏农教务页面，登录完成后点底部「抓取当前页课表」即可一键同步"
+                                if (SzaiPortals.isHome(url.orEmpty()) && sniffedNotice == null) {
+                                    diagnosticBanner = "请在网页中登录，看到「我的课表」后点底部抓取。"
+                                }
+                            }
+
+                            override fun onReceivedHttpError(
+                                view: WebView,
+                                request: WebResourceRequest,
+                                errorResponse: WebResourceResponse
+                            ) {
+                                // Chromium can report an HTTP response before onPageStarted.
+                                // Resolve it at onPageFinished, after verifying the active document.
+                                mainFrame.received(request.url.toString(), errorResponse.statusCode, request.isForMainFrame)
+                            }
+
+                            private fun showPageError(view: WebView, failedUrl: String, status: Int) {
+                                failPage("页面无法打开（$status）。请切换入口或稍后重试。")
+                                val next = recovery.fallbackFor(failedUrl, status, mainFrame = true) ?: return
+                                view.post {
+                                    if (view === webViewRef && loadFailure != null &&
+                                        (view.url ?: currentUrl).substringBefore('#') == failedUrl.substringBefore('#')
+                                    ) {
+                                        view.loadUrl(next)
+                                    }
                                 }
                             }
 
@@ -443,20 +487,8 @@ fun EduWebViewImportScreen(
                                 error: WebResourceError?
                             ) {
                                 if (request?.isForMainFrame == true) {
-                                    diagnosticBanner = "页面暂时无法打开（${error?.description ?: "网络超时"}）。若不在校园网或代理拦截，请点左下角「入口」切换「校外官方 VPN」或「备用线路」。"
+                                    failPage("页面无法打开（${error?.description ?: "网络超时"}）。请检查网络，校外可尝试学校 VPN。")
                                 }
-                            }
-
-                            override fun onReceivedSslError(
-                                view: WebView?,
-                                handler: SslErrorHandler?,
-                                error: SslError?
-                            ) {
-                                if (handler == null) return
-                                val errUrl = error?.url ?: currentUrl
-                                // Ask user explicitly instead of silently cancelling into a blank white screen
-                                pendingSslPrompt?.handler?.cancel()
-                                pendingSslPrompt = PendingSslPrompt(handler, errUrl)
                             }
                         }
 
@@ -468,7 +500,7 @@ fun EduWebViewImportScreen(
 
             // Floating Smart Sniffed Banner
             androidx.compose.animation.AnimatedVisibility(
-                visible = sniffedNotice != null,
+                visible = sniffedNotice != null && diagnosticBanner == null && loadFailure == null,
                 enter = slideInVertically { it } + fadeIn(),
                 exit = slideOutVertically { it } + fadeOut(),
                 modifier = Modifier
@@ -518,7 +550,7 @@ fun EduWebViewImportScreen(
 
             // Helpful Diagnostic Card when extraction finds 0 courses or network fails
             androidx.compose.animation.AnimatedVisibility(
-                visible = diagnosticBanner != null && sniffedNotice == null,
+                visible = diagnosticBanner != null || loadFailure != null,
                 enter = slideInVertically { it } + fadeIn(),
                 exit = slideOutVertically { it } + fadeOut(),
                 modifier = Modifier
@@ -538,21 +570,33 @@ fun EduWebViewImportScreen(
                         verticalAlignment = Alignment.Top
                     ) {
                         Text(
-                            text = diagnosticBanner.orEmpty(),
+                            text = loadFailure ?: diagnosticBanner.orEmpty(),
                             color = colors.label,
                             fontSize = 12.sp,
                             lineHeight = 17.sp,
                             modifier = Modifier.weight(1f)
                         )
                         Spacer(Modifier.width(8.dp))
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "关闭提示",
-                            tint = colors.secondaryLabel,
-                            modifier = Modifier
-                                .size(18.dp)
-                                .clickable { diagnosticBanner = null }
-                        )
+                        if (loadFailure != null) {
+                            Text(
+                                text = "切换入口",
+                                color = colors.systemBlue,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .clickable { showQuickPortals = true }
+                                    .padding(6.dp)
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "关闭提示",
+                                tint = colors.secondaryLabel,
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .clickable { diagnosticBanner = null }
+                            )
+                        }
                     }
                 }
             }
@@ -636,8 +680,8 @@ fun EduWebViewImportScreen(
                     .weight(1f)
                     .height(39.dp)
                     .clip(RoundedCornerShape(11.dp))
-                    .background(colors.systemBlue)
-                    .clickable(enabled = !isExtracting) { triggerExtraction() }
+                    .background(if (loadFailure == null) colors.systemBlue else colors.tertiaryLabel)
+                    .clickable(enabled = !isLoading && !isExtracting && loadFailure == null) { triggerExtraction() }
                     .padding(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
@@ -675,26 +719,6 @@ fun EduWebViewImportScreen(
                 }
             }
         }
-    }
-
-    // Explicit User-Controlled SSL Warning Dialog (prevents silent white screen on campus certs)
-    pendingSslPrompt?.let { prompt ->
-        val host = try { Uri.parse(prompt.url).host ?: prompt.url } catch (_: Exception) { prompt.url }
-        AppleConfirmDialog(
-            title = "校园网站证书提示",
-            message = "当前访问的 $host 证书链未被本机系统完全信任（高校内网或模拟器常见）。确认这是学校官方地址后可继续访问。",
-            confirmText = "继续访问",
-            cancelText = "取消",
-            isDestructive = false,
-            onDismiss = {
-                prompt.handler.cancel()
-                pendingSslPrompt = null
-            },
-            onConfirm = {
-                prompt.handler.proceed()
-                pendingSslPrompt = null
-            }
-        )
     }
 
     // Quick Switch SZAI Portal Bottom Sheet

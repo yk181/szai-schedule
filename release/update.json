@@ -1,11 +1,11 @@
 {
-    "versionCode":  9,
-    "versionName":  "1.2.2",
-    "title":  "发现新版本 v1.2.2",
-    "releaseNotes":  "1. 彻底修复苏农融合门户内置浏览器白屏与加载不出来问题（移除导致硬件渲染白屏的动画包裹、显式全屏布局、修复 target=_blank 新窗口拦截、允许混合内容并清理 WebView UA 标识）\n2. 校对并更新苏州农职院全部官方有效入口：新增「一键直达·我的课表」、修复「融合服务平台登录直达」「校外官方 VPN (vpn.szai.edu.cn)」与「ehallapp 备用线路」\n3. 深度适配苏州农职院融合门户专属课表接口 (getXnxqzc.do + getWdkbxx.do)，登录后可一键自动同步全学期课表及官方开学日期\n4. 优化校园证书提示为可交互确认弹窗，并支持在手机外部浏览器打开当前页",
-    "apkUrl":  "https://github.com/yk181/szai-schedule/releases/download/v1.2.2/szai-schedule-v1.2.2.apk",
-    "sha256":  "30f7aeccb9752ea2fd8426bae8efde52036f729a43a2c8bd58ccc2c5a87ffadc",
-    "fileSizeBytes":  2003563,
-    "publishedAt":  "2026-12-09",
-    "forceUpdate":  false
+  "versionCode": 10,
+  "versionName": "1.3.0",
+  "title": "发现新版本 v1.3.0",
+  "releaseNotes": "1. 修复单双周、分段周次和连续节次识别错误。导入预览可直接校准当前教学周，导入完成后自动回到本周。\n2. 首个教务入口改为学校融合服务平台。登录后找到「我的课表」再抓取，遇到 404 可切换入口。\n3. 分周抓取失败会重试，仍有缺失时暂停导入，保护已有课表。\n4. 同时段课程分组显示，其他周课程只在空档淡显。优化提醒、小组件和本地保存。\n\n已有课表可保留。旧版若漏掉周次，建议先备份，再从教务系统重新导入。",
+  "apkUrl": "https://github.com/yk181/szai-schedule/releases/download/v1.3.0/szai-schedule-v1.3.0.apk",
+  "sha256": "5ea51311073c5aca752cbcc6512953b6113f014967707dcbb34d3c9a7765b717",
+  "fileSizeBytes": 2023339,
+  "publishedAt": "2026-12-13",
+  "forceUpdate": false
 }

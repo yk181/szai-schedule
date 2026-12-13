@@ -226,7 +226,7 @@ fun SettingsScreen(
                 )
                 AppleSettingsRow(
                     title = "第一周开学日期",
-                    subtitle = "已对齐周一 · 当前第 ${uiState.currentWeek} 周",
+                    subtitle = if (uiState.isInTerm) "当前第 ${uiState.currentWeek} 周" else "今天不在该学期内",
                     valueText = table.semesterStartDate,
                     icon = Icons.Rounded.DateRange,
                     iconBgColor = colors.systemRed,
@@ -252,9 +252,9 @@ fun SettingsScreen(
                     iconBgColor = colors.systemOrange,
                     showDivider = true,
                     onClick = {
-                        val options = listOf(16, 18, 20, 22, 24)
-                        val next = options.firstOrNull { it > table.totalWeeks } ?: options.first()
-                        onUpdateTotalWeeks(next)
+                        showWeekNumberDialog(
+                            context, "学期总周数", table.totalWeeks, 25, { "$it 周" }, onUpdateTotalWeeks
+                        )
                     }
                 )
                 AppleSettingsRow(
@@ -421,8 +421,8 @@ fun SettingsScreen(
                     }
                 )
                 AppleSettingsRow(
-                    title = "淡显非本周课程",
-                    subtitle = "在网格中以浅灰标注非当前周排课",
+                    title = "淡显其他周课程",
+                    subtitle = "仅在所选周的空档显示，点按查看周次",
                     icon = Icons.Rounded.Visibility,
                     iconBgColor = colors.systemPurple,
                     showChevron = false,
@@ -455,7 +455,7 @@ fun SettingsScreen(
                 footer = "支持保存高清课表图片到相册设为锁屏壁纸，或导出标准 .ics 日历文件导入系统/苹果日历。"
             ) {
                 AppleSettingsRow(
-                    title = "保存本周高清课表长图",
+                    title = "保存第${uiState.selectedWeek}周课表长图",
                     subtitle = "直接保存 1080P 苹果风课表图片至手机相册",
                     icon = Icons.Rounded.Image,
                     iconBgColor = colors.systemPurple,

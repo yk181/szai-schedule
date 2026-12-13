@@ -157,8 +157,8 @@ fun AppleSegmentedControl(
 fun AppleFloatingTabBar(
     activeTab: MainTab,
     onSelectTab: (MainTab) -> Unit,
-    hasUpdateBadge: Boolean = false,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hasUpdateBadge: Boolean = false
 ) {
     val colors = AppleTheme.colors
     val haptic = LocalHapticFeedback.current
@@ -291,9 +291,9 @@ fun AppleCollapsingTopBar(
 /** Authentic iOS 26/27 Inset Grouped Section with subtle Liquid Glass specular rim border. */
 @Composable
 fun AppleInsetGroupedSection(
+    modifier: Modifier = Modifier,
     header: String? = null,
     footer: String? = null,
-    modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val colors = AppleTheme.colors

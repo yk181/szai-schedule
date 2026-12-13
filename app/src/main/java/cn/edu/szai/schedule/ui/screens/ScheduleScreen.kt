@@ -70,8 +70,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -98,6 +98,8 @@ import cn.edu.szai.schedule.model.Course
 import cn.edu.szai.schedule.model.PeriodTime
 import cn.edu.szai.schedule.model.ScheduleDateUtils
 import cn.edu.szai.schedule.model.ScheduleTable
+import cn.edu.szai.schedule.model.WeekGridSlot
+import cn.edu.szai.schedule.model.buildWeekGrid
 import cn.edu.szai.schedule.parser.WeekParser
 import cn.edu.szai.schedule.ui.components.ApplePillButton
 import cn.edu.szai.schedule.ui.components.AppleSegmentedControl
@@ -107,7 +109,6 @@ import cn.edu.szai.schedule.ui.components.LocalHapticsEnabled
 import cn.edu.szai.schedule.ui.theme.AppleTheme
 import cn.edu.szai.schedule.viewmodel.ScheduleUiState
 import cn.edu.szai.schedule.viewmodel.ScheduleViewMode
-import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Calendar
 
@@ -144,11 +145,14 @@ fun ScheduleScreen(
     val colors = AppleTheme.colors
     val table = uiState.activeSchedule
     val settings = uiState.settings
-    val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val hapticsEnabled = LocalHapticsEnabled.current
 
     var showWeekPicker by remember { mutableStateOf(false) }
+    var selectedDay by remember(table.id, uiState.selectedWeek, uiState.todayDayOfWeek) {
+        mutableIntStateOf(uiState.todayDayOfWeek)
+    }
+    val viewingCurrentWeek = uiState.isInTerm && uiState.selectedWeek == uiState.currentWeek
 
     // Load optional custom Liquid Glass wallpaper bitmap once per path
     val wallpaperBitmap = remember(settings.backgroundImagePath) {
@@ -164,22 +168,20 @@ fun ScheduleScreen(
     val hasWallpaper = wallpaperBitmap != null
 
     val totalWeeks = table.totalWeeks.coerceAtLeast(1)
+    val targetPage = (uiState.selectedWeek - 1).coerceIn(0, totalWeeks - 1)
     val pagerState = rememberPagerState(
-        initialPage = (uiState.selectedWeek - 1).coerceIn(0, totalWeeks - 1),
+        initialPage = targetPage,
         pageCount = { totalWeeks }
     )
 
-    // Keep ViewModel and Pager cleanly synchronized
-    LaunchedEffect(pagerState.currentPage) {
-        val pageWeek = pagerState.currentPage + 1
-        if (pageWeek != uiState.selectedWeek) {
-            onSelectWeek(pageWeek)
-        }
-    }
-    LaunchedEffect(uiState.selectedWeek, totalWeeks) {
-        val targetPage = (uiState.selectedWeek - 1).coerceIn(0, totalWeeks - 1)
+    // Apply explicit week changes first. Only settled swipes may write back to the model.
+    LaunchedEffect(table.id, uiState.viewMode, totalWeeks, targetPage) {
+        if (uiState.viewMode != ScheduleViewMode.WEEK) return@LaunchedEffect
         if (pagerState.currentPage != targetPage) {
-            pagerState.animateScrollToPage(targetPage)
+            pagerState.scrollToPage(targetPage)
+        }
+        snapshotFlow { pagerState.settledPage }.collect { page ->
+            if (page != targetPage) onSelectWeek(page + 1)
         }
     }
 
@@ -240,7 +242,7 @@ fun ScheduleScreen(
                         .padding(end = 4.dp, top = 1.dp, bottom = 1.dp)
                 ) {
                     Text(
-                        text = "第 ${uiState.selectedWeek} 周",
+                        text = "第${uiState.selectedWeek}周",
                         fontSize = 21.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = (-0.4).sp,
@@ -256,36 +258,30 @@ fun ScheduleScreen(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(5.dp))
-                    if (uiState.selectedWeek == uiState.currentWeek) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(colors.systemGreen.copy(alpha = 0.15f))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = "本周",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.systemGreen
-                            )
-                        }
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(colors.systemBlue.copy(alpha = 0.14f))
-                                .clickable { onJumpCurrentWeek() }
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = "回本周",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.systemBlue
-                            )
-                        }
+                    val weekColor = when {
+                        !uiState.isInTerm -> colors.secondaryLabel
+                        viewingCurrentWeek -> colors.systemGreen
+                        else -> colors.systemBlue
                     }
+                    Text(
+                        text = when {
+                            !uiState.isInTerm -> "学期外"
+                            viewingCurrentWeek -> "本周"
+                            else -> "回本周"
+                        },
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = weekColor,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(weekColor.copy(alpha = 0.14f))
+                            .then(
+                                if (uiState.isInTerm && !viewingCurrentWeek) Modifier.clickable(onClick = onJumpCurrentWeek)
+                                else Modifier
+                            )
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
                 }
                 Spacer(Modifier.height(1.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -300,7 +296,9 @@ fun ScheduleScreen(
                     )
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        text = "$headerMonthLabel · ${table.name}",
+                        text = if (uiState.isInTerm && !viewingCurrentWeek) {
+                            "$headerMonthLabel · 本周第${uiState.currentWeek}周 · ${table.name}"
+                        } else "$headerMonthLabel · ${table.name}",
                         fontSize = 11.5.sp,
                         color = colors.secondaryLabel,
                         maxLines = 1,
@@ -313,9 +311,13 @@ fun ScheduleScreen(
 
             // Segmented Week / Today toggle
             AppleSegmentedControl(
-                options = listOf("周", "今日"),
+                options = listOf("周", if (uiState.isInTerm) "今日" else "日"),
                 selectedIndex = if (uiState.viewMode == ScheduleViewMode.WEEK) 0 else 1,
                 onSelect = { idx ->
+                    if (idx == 1 && uiState.isInTerm) {
+                        selectedDay = uiState.todayDayOfWeek
+                        onJumpCurrentWeek()
+                    }
                     onSetViewMode(if (idx == 0) ScheduleViewMode.WEEK else ScheduleViewMode.TODAY)
                 },
                 modifier = Modifier.width(82.dp),
@@ -354,7 +356,8 @@ fun ScheduleScreen(
                     .background(colors.systemBlue.copy(alpha = 0.14f))
                     .clickable {
                         if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onAddCourse(uiState.todayDayOfWeek, 1)
+                        val day = if (uiState.viewMode == ScheduleViewMode.TODAY) selectedDay else uiState.todayDayOfWeek
+                        onAddCourse(day, 1)
                     },
                 contentAlignment = Alignment.Center
             ) {
@@ -386,7 +389,7 @@ fun ScheduleScreen(
                             table = table,
                             settings = settings,
                             week = weekNum,
-                            isCurrentWeek = weekNum == uiState.currentWeek,
+                            isCurrentWeek = uiState.isInTerm && weekNum == uiState.currentWeek,
                             todayDayOfWeek = uiState.todayDayOfWeek,
                             currentMinutesOfDay = uiState.currentMinutesOfDay,
                             hasWallpaper = hasWallpaper,
@@ -404,7 +407,9 @@ fun ScheduleScreen(
                         settings = settings,
                         countdowns = uiState.countdowns,
                         selectedWeek = uiState.selectedWeek,
-                        currentWeek = uiState.currentWeek,
+                        isCurrentWeek = viewingCurrentWeek,
+                        selectedDay = selectedDay,
+                        onSelectDay = { selectedDay = it },
                         todayDayOfWeek = uiState.todayDayOfWeek,
                         currentMinutesOfDay = uiState.currentMinutesOfDay,
                         hasWallpaper = hasWallpaper,
@@ -442,13 +447,11 @@ fun ScheduleScreen(
                 AppleSheetHeader(
                     title = "切换教学周",
                     cancelText = "关闭",
-                    confirmText = "回到第${uiState.currentWeek}周",
+                    confirmText = if (uiState.isInTerm) "回到第${uiState.currentWeek}周" else null,
                     onCancel = { showWeekPicker = false },
                     onConfirm = {
                         showWeekPicker = false
-                        scope.launch {
-                            onJumpCurrentWeek()
-                        }
+                        onJumpCurrentWeek()
                     }
                 )
                 Spacer(Modifier.height(14.dp))
@@ -461,8 +464,8 @@ fun ScheduleScreen(
                 ) {
                     items((1..totalWeeks).toList()) { w ->
                         val isSelected = w == uiState.selectedWeek
-                        val isCur = w == uiState.currentWeek
-                        val weekCourseCount = table.courses.count { it.isInWeek(w) }
+                        val isCur = uiState.isInTerm && w == uiState.currentWeek
+                        val weekCourseCount = remember(table.courses, w) { table.courses.count { it.isInWeek(w) } }
                         Box(
                             modifier = Modifier
                                 .height(46.dp)
@@ -494,7 +497,7 @@ fun ScheduleScreen(
                                     style = TextStyle(fontFeatureSettings = "tnum")
                                 )
                                 Text(
-                                    text = if (isCur) "本周" else "${weekCourseCount}节",
+                                    text = if (isCur) "本周" else "${weekCourseCount}次",
                                     fontSize = 9.5.sp,
                                     color = when {
                                         isSelected -> Color.White.copy(alpha = 0.85f)
@@ -540,25 +543,13 @@ private fun WeekGridPage(
     val colors = AppleTheme.colors
     val dayCount = if (settings.showWeekend) 7 else 5
     val totalSections = settings.dailySections.coerceIn(8, 12)
-    val todayCal = remember { Calendar.getInstance() }
     val mondayCal = remember(table.semesterStartDate, week) {
         ScheduleDateUtils.dateForWeekAndDay(table.semesterStartDate, week, 1)
     }
     val monthNumber = mondayCal.get(Calendar.MONTH) + 1
 
-    // Partition courses into current week vs non-current week
-    val activeCourses = remember(table.courses, week, dayCount) {
-        table.courses.filter { it.dayOfWeek <= dayCount && it.isInWeek(week) }
-    }
-    val ghostCourses = remember(table.courses, week, dayCount, settings.showNonCurrentWeek) {
-        if (!settings.showNonCurrentWeek) emptyList()
-        else table.courses.filter { c ->
-            c.dayOfWeek <= dayCount && !c.isInWeek(week) && activeCourses.none { act ->
-                act.dayOfWeek == c.dayOfWeek &&
-                    act.startSection <= c.endSection &&
-                    act.endSection >= c.startSection
-            }
-        }
+    val slots = remember(table.courses, week, dayCount, totalSections, settings.showNonCurrentWeek) {
+        buildWeekGrid(table.courses, week, dayCount, totalSections, settings.showNonCurrentWeek)
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -592,7 +583,7 @@ private fun WeekGridPage(
                 val dateCal = remember(table.semesterStartDate, week, day) {
                     ScheduleDateUtils.dateForWeekAndDay(table.semesterStartDate, week, day)
                 }
-                val isToday = ScheduleDateUtils.isSameDay(dateCal, todayCal)
+                val isToday = isCurrentWeek && day == todayDayOfWeek
                 val dayNum = dateCal.get(Calendar.DAY_OF_MONTH)
 
                 Column(
@@ -751,63 +742,21 @@ private fun WeekGridPage(
                     }
                 }
 
-                // 2. Non-current-week Ghost Course Cards
-                ghostCourses.forEach { course ->
-                    val startClamped = course.startSection.coerceIn(1, totalSections)
-                    val endClamped = course.endSection.coerceIn(startClamped, totalSections)
-                    val topOffset = sectionTopDp(startClamped)
-                    val cardHeight = sectionSpanHeightDp(startClamped, endClamped)
-                    val leftOffset = colWidth * (course.dayOfWeek - 1)
-
+                // One card per connected group, including when showing other weeks.
+                slots.forEach { slot ->
                     AppleCourseCard(
-                        course = course,
-                        isGhost = true,
-                        conflictCount = 0,
+                        slot = slot,
                         cardAlpha = settings.courseCardAlpha,
                         modifier = Modifier
-                            .offset(x = leftOffset, y = topOffset)
+                            .offset(x = colWidth * (slot.dayOfWeek - 1), y = sectionTopDp(slot.startSection))
                             .width(colWidth)
-                            .height(cardHeight)
-                            .padding(horizontal = 2.dp, vertical = 2.dp),
-                        onClick = { onClickCourseSlot(listOf(course)) }
+                            .height(sectionSpanHeightDp(slot.startSection, slot.endSection))
+                            .padding(2.dp),
+                        onClick = { onClickCourseSlot(slot.courses) }
                     )
                 }
 
-                // 3. Active Current-Week Course Cards (with full overlap switching support)
-                val renderedSlots = mutableSetOf<String>()
-                activeCourses.forEach { course ->
-                    val slotKey = "${course.dayOfWeek}-${course.startSection}"
-                    if (slotKey in renderedSlots) return@forEach
-                    renderedSlots.add(slotKey)
-
-                    val overlappingList = activeCourses.filter {
-                        it.dayOfWeek == course.dayOfWeek &&
-                            it.startSection <= course.endSection &&
-                            it.endSection >= course.startSection
-                    }
-                    val overlapping = (overlappingList.size - 1).coerceAtLeast(0)
-
-                    val startClamped = course.startSection.coerceIn(1, totalSections)
-                    val endClamped = course.endSection.coerceIn(startClamped, totalSections)
-                    val topOffset = sectionTopDp(startClamped)
-                    val cardHeight = sectionSpanHeightDp(startClamped, endClamped)
-                    val leftOffset = colWidth * (course.dayOfWeek - 1)
-
-                    AppleCourseCard(
-                        course = course,
-                        isGhost = false,
-                        conflictCount = overlapping,
-                        cardAlpha = settings.courseCardAlpha,
-                        modifier = Modifier
-                            .offset(x = leftOffset, y = topOffset)
-                            .width(colWidth)
-                            .height(cardHeight)
-                            .padding(horizontal = 2.dp, vertical = 2.dp),
-                        onClick = { onClickCourseSlot(overlappingList) }
-                    )
-                }
-
-                // 4. Live Apple Calendar Red Current-Time Indicator Line
+                // Current time
                 if (isCurrentWeek && todayDayOfWeek <= dayCount) {
                     val timeOffsetDp = computeTimeIndicatorOffsetDp(
                         minutesOfDay = currentMinutesOfDay,
@@ -844,14 +793,16 @@ private fun WeekGridPage(
 /** Iconic iOS 26/27 Apple Calendar event block with subtle spring scale-on-press feedback. */
 @Composable
 private fun AppleCourseCard(
-    course: Course,
-    isGhost: Boolean,
-    conflictCount: Int,
-    cardAlpha: Float = 1f,
+    slot: WeekGridSlot,
     modifier: Modifier = Modifier,
+    cardAlpha: Float = 1f,
     onClick: () -> Unit
 ) {
     val colors = AppleTheme.colors
+    val course = slot.courses.first()
+    val isGhost = slot.isOtherWeek
+    val isGroup = slot.courses.size > 1
+    val sections = slot.endSection - slot.startSection + 1
     val palette = colors.coursePalettes[course.colorIndex.mod(colors.coursePalettes.size)]
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
@@ -877,6 +828,7 @@ private fun AppleCourseCard(
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
+                onClickLabel = if (isGroup) "查看该时段全部课程" else "查看课程详情",
                 onClick = onClick
             )
     ) {
@@ -894,31 +846,65 @@ private fun AppleCourseCard(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 7.dp, end = 3.dp, top = 3.5.dp, bottom = 3.5.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+                .padding(start = 7.dp, end = 3.dp, top = 3.5.dp, bottom = 3.5.dp)
         ) {
-            Column {
-                if (isGhost) {
+            if (isGhost) {
+                Text(
+                    text = if (!isGroup && course.weeks.size == 1) "第${course.weeks.single()}周" else "其他周",
+                    fontSize = 8.sp,
+                    lineHeight = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.ghostText,
+                    maxLines = 1
+                )
+            }
+            if (isGroup) {
+                // Reserve a row for the count instead of painting a badge on top of the title.
+                Text(
+                    text = "${slot.courses.size}门课",
+                    fontSize = 9.sp,
+                    lineHeight = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = titleColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                slot.courses.take(minOf(sections, 3)).forEach { item ->
+                    Spacer(Modifier.height(3.dp))
                     Text(
-                        text = "非本周",
-                        fontSize = 8.sp,
+                        text = item.name,
+                        fontSize = 10.sp,
+                        lineHeight = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = colors.ghostText,
-                        maxLines = 1
+                        color = titleColor,
+                        maxLines = if (sections > 1) 2 else 1,
+                        overflow = TextOverflow.Ellipsis
                     )
+                    if (sections > 1) {
+                        Text(
+                            text = when {
+                                isGhost && item.weeks.size == 1 -> "第${item.weeks.single()}周"
+                                item.startSection == item.endSection -> "${item.startSection}节"
+                                else -> "${item.startSection}-${item.endSection}节"
+                            },
+                            fontSize = 8.sp,
+                            lineHeight = 10.sp,
+                            color = subColor,
+                            maxLines = 1
+                        )
+                    }
                 }
+            } else {
                 Text(
                     text = course.name,
                     fontSize = 10.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = titleColor,
                     lineHeight = 12.5.sp,
-                    maxLines = if (course.spanCount() >= 2) 4 else 2,
+                    maxLines = if (sections >= 2) 4 else 2,
                     overflow = TextOverflow.Ellipsis
                 )
-            }
-
-            Column {
+                Spacer(Modifier.weight(1f))
                 if (course.location.isNotBlank()) {
                     Text(
                         text = "@${course.location}",
@@ -926,11 +912,11 @@ private fun AppleCourseCard(
                         fontWeight = FontWeight.Medium,
                         color = subColor,
                         lineHeight = 10.5.sp,
-                        maxLines = 2,
+                        maxLines = if (sections >= 2) 2 else 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                if (course.spanCount() >= 2 && course.teacher.isNotBlank() && !isGhost) {
+                if (sections >= 2 && course.teacher.isNotBlank() && !isGhost) {
                     Text(
                         text = course.teacher,
                         fontSize = 8.2.sp,
@@ -939,24 +925,6 @@ private fun AppleCourseCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-            }
-        }
-
-        if (conflictCount > 0 && !isGhost) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(3.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(palette.accent)
-                    .padding(horizontal = 4.dp, vertical = 1.dp)
-            ) {
-                Text(
-                    text = "+$conflictCount",
-                    fontSize = 8.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
-                )
             }
         }
     }
@@ -1003,7 +971,9 @@ private fun TodayAgendaView(
     settings: AppSettings,
     countdowns: List<CountdownEvent>,
     selectedWeek: Int,
-    currentWeek: Int,
+    isCurrentWeek: Boolean,
+    selectedDay: Int,
+    onSelectDay: (Int) -> Unit,
     todayDayOfWeek: Int,
     currentMinutesOfDay: Int,
     hasWallpaper: Boolean,
@@ -1013,22 +983,18 @@ private fun TodayAgendaView(
     onGoImport: () -> Unit
 ) {
     val colors = AppleTheme.colors
-    var selectedDay by remember(selectedWeek) { mutableIntStateOf(todayDayOfWeek) }
-    val todayCal = remember { Calendar.getInstance() }
 
-    val dayCourses = remember(table.courses, selectedWeek, selectedDay) {
-        table.courses
-            .filter { it.dayOfWeek == selectedDay && it.isInWeek(selectedWeek) }
-            .sortedBy { it.startSection }
+    val coursesByDay = remember(table.courses, selectedWeek) {
+        table.courses.filter { it.isInWeek(selectedWeek) }.sortedBy { it.startSection }.groupBy { it.dayOfWeek }
     }
-
-    val isViewingToday = selectedWeek == currentWeek && selectedDay == todayDayOfWeek
+    val dayCourses = coursesByDay[selectedDay].orEmpty()
+    val isViewingToday = isCurrentWeek && selectedDay == todayDayOfWeek
 
     val completedCount = remember(dayCourses, isViewingToday, currentMinutesOfDay, settings.periodTimes) {
         if (!isViewingToday) 0
         else dayCourses.count { c ->
             val e = settings.periodTimes.firstOrNull { it.section == c.endSection }?.endMinutes() ?: 0
-            currentMinutesOfDay > e
+            currentMinutesOfDay >= e
         }
     }
 
@@ -1041,7 +1007,9 @@ private fun TodayAgendaView(
         val isPulsing: Boolean
     )
 
-    val summary = remember(dayCourses, isViewingToday, currentMinutesOfDay, settings.periodTimes, colors) {
+    val summary = remember(
+        selectedWeek, selectedDay, dayCourses, isViewingToday, currentMinutesOfDay, settings.periodTimes, colors
+    ) {
         if (!isViewingToday) {
             TodaySummaryData(
                 badge = ScheduleDateUtils.dayOfWeekShortLabel(selectedDay),
@@ -1062,7 +1030,7 @@ private fun TodayAgendaView(
             val ongoing = dayCourses.firstOrNull { c ->
                 val s = settings.periodTimes.firstOrNull { it.section == c.startSection }?.startMinutes() ?: 0
                 val e = settings.periodTimes.firstOrNull { it.section == c.endSection }?.endMinutes() ?: 0
-                currentMinutesOfDay in s..e
+                currentMinutesOfDay in s until e
             }
             if (ongoing != null) {
                 val endMin = settings.periodTimes.firstOrNull { it.section == ongoing.endSection }?.endMinutes() ?: currentMinutesOfDay
@@ -1104,14 +1072,6 @@ private fun TodayAgendaView(
             }
         }
     }
-
-    val pulseTransition = rememberInfiniteTransition(label = "liveDot")
-    val liveDotAlpha by pulseTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = 0.3f,
-        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
-        label = "dotAlpha"
-    )
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -1172,13 +1132,20 @@ private fun TodayAgendaView(
                             .padding(horizontal = 8.dp, vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        val dotAlpha = if (summary.isPulsing) {
+                            val pulse = rememberInfiniteTransition(label = "liveDot")
+                            pulse.animateFloat(
+                                initialValue = 1f,
+                                targetValue = 0.3f,
+                                animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+                                label = "dotAlpha"
+                            ).value
+                        } else 1f
                         Box(
                             modifier = Modifier
                                 .size(6.dp)
                                 .clip(CircleShape)
-                                .background(
-                                    summary.accent.copy(alpha = if (summary.isPulsing) liveDotAlpha else 1f)
-                                )
+                                .background(summary.accent.copy(alpha = dotAlpha))
                         )
                         Spacer(Modifier.width(5.dp))
                         Text(
@@ -1349,10 +1316,12 @@ private fun TodayAgendaView(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 for (day in 1..7) {
-                    val dateCal = ScheduleDateUtils.dateForWeekAndDay(table.semesterStartDate, selectedWeek, day)
-                    val isToday = ScheduleDateUtils.isSameDay(dateCal, todayCal)
+                    val dateCal = remember(table.semesterStartDate, selectedWeek, day) {
+                        ScheduleDateUtils.dateForWeekAndDay(table.semesterStartDate, selectedWeek, day)
+                    }
+                    val isToday = isCurrentWeek && day == todayDayOfWeek
                     val isSelected = day == selectedDay
-                    val hasClass = table.courses.any { it.dayOfWeek == day && it.isInWeek(selectedWeek) }
+                    val hasClass = day in coursesByDay
 
                     Column(
                         modifier = Modifier
@@ -1361,7 +1330,7 @@ private fun TodayAgendaView(
                             .background(
                                 if (isSelected) colors.systemBlue.copy(alpha = 0.12f) else Color.Transparent
                             )
-                            .clickable { selectedDay = day }
+                            .clickable { onSelectDay(day) }
                             .padding(vertical = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
@@ -1451,8 +1420,8 @@ private fun TodayAgendaView(
 
                 val statusBadge: Pair<String, Color>? = if (isViewingToday && startP != null && endP != null) {
                     when {
-                        currentMinutesOfDay in startP.startMinutes()..endP.endMinutes() -> "上课中" to colors.systemGreen
-                        currentMinutesOfDay > endP.endMinutes() -> "已结束" to colors.secondaryLabel
+                        currentMinutesOfDay in startP.startMinutes() until endP.endMinutes() -> "上课中" to colors.systemGreen
+                        currentMinutesOfDay >= endP.endMinutes() -> "已结束" to colors.secondaryLabel
                         else -> null
                     }
                 } else null

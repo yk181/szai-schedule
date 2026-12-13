@@ -20,6 +20,7 @@ import cn.edu.szai.schedule.model.Course
 import cn.edu.szai.schedule.model.PeriodTime
 import cn.edu.szai.schedule.model.ScheduleDateUtils
 import cn.edu.szai.schedule.model.ScheduleTable
+import cn.edu.szai.schedule.model.coursesOn
 import java.util.Calendar
 
 data class ScheduledClassAlarm(
@@ -66,7 +67,7 @@ object ClassReminderScheduler {
         }
     }
 
-    /** Pure logic: finds the earliest upcoming class reminder in the next 14 days after [nowMillis]. */
+    /** Pure logic: finds the earliest upcoming class reminder in the remaining semester after [nowMillis]. */
     fun findNextReminder(
         table: ScheduleTable,
         settings: AppSettings,
@@ -86,19 +87,15 @@ object ClassReminderScheduler {
             set(Calendar.MILLISECOND, 0)
         }
 
-        for (dayOffset in 0..13) {
-            val checkDay = (dayCursor.clone() as Calendar).apply {
+        // A 14-day horizon permanently stopped the alarm chain after a long gap.
+        val firstDay = if (dayCursor.before(startCal)) startCal else dayCursor
+        for (dayOffset in 0 until table.totalWeeks.coerceIn(1, 25) * 7) {
+            val checkDay = (firstDay.clone() as Calendar).apply {
                 add(Calendar.DAY_OF_MONTH, dayOffset)
             }
-            val diffDays = ((checkDay.timeInMillis - startCal.timeInMillis) / (24L * 60L * 60L * 1000L)).toInt()
-            if (diffDays < 0) continue
-            val week = (diffDays / 7) + 1
-            if (week !in 1..table.totalWeeks) continue
-            val dow = checkDay.get(Calendar.DAY_OF_WEEK).let { if (it == Calendar.SUNDAY) 7 else it - 1 }
-
-            val dayCourses = table.courses
-                .filter { it.dayOfWeek == dow && it.isInWeek(week) }
-                .sortedBy { it.startSection }
+            val week = ScheduleDateUtils.teachingWeek(startCal, table.totalWeeks, checkDay)
+            if (!week.inTerm) break
+            val dayCourses = table.coursesOn(week, ScheduleDateUtils.todayDayOfWeek(checkDay))
             if (dayCourses.isEmpty()) continue
 
             val candidates = if (settings.reminderOnlyFirstClass) listOf(dayCourses.first()) else dayCourses

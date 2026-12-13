@@ -294,7 +294,7 @@ fun CourseEditSheet(
         )
     }
     var selectedWeeks by remember {
-        mutableStateOf(initialCourse?.weeks?.toSet() ?: (1..16).toSet())
+        mutableStateOf(initialCourse?.weeks?.toSet() ?: (1..totalWeeks).toSet())
     }
     var colorIndex by remember { mutableIntStateOf(initialCourse?.colorIndex ?: 0) }
 
@@ -463,15 +463,17 @@ fun CourseEditSheet(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            QuickWeekChip("1-16周") { selectedWeeks = (1..minOf(16, totalWeeks)).toSet() }
-                            QuickWeekChip("单周") { selectedWeeks = (1..minOf(16, totalWeeks) step 2).toSet() }
-                            QuickWeekChip("双周") { selectedWeeks = (2..minOf(16, totalWeeks) step 2).toSet() }
+                            if (totalWeeks > 16) {
+                                QuickWeekChip("1-16周") { selectedWeeks = (1..16).toSet() }
+                            }
+                            QuickWeekChip("单周") { selectedWeeks = (1..totalWeeks step 2).toSet() }
+                            QuickWeekChip("双周") { selectedWeeks = (2..totalWeeks step 2).toSet() }
                             QuickWeekChip("全选") { selectedWeeks = (1..totalWeeks).toSet() }
                             QuickWeekChip("清空") { selectedWeeks = emptySet() }
                         }
 
                         // 5-column visual week button grid
-                        val maxGridWeek = totalWeeks.coerceIn(16, 25)
+                        val maxGridWeek = totalWeeks.coerceIn(1, 25)
                         val rows = (1..maxGridWeek).chunked(5)
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             rows.forEach { rowWeeks ->

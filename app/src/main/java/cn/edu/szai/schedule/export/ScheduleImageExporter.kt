@@ -20,6 +20,7 @@ import cn.edu.szai.schedule.R
 import cn.edu.szai.schedule.model.AppSettings
 import cn.edu.szai.schedule.model.ScheduleDateUtils
 import cn.edu.szai.schedule.model.ScheduleTable
+import cn.edu.szai.schedule.model.buildWeekGrid
 import java.io.File
 import java.io.FileOutputStream
 import java.util.Calendar
@@ -207,16 +208,10 @@ object ScheduleImageExporter {
 
         // 4. Apple Calendar Course Cards
         val paletteList = if (isDark) darkColors else lightColors
-        val activeCourses = table.courses.filter { it.dayOfWeek <= dayCount && it.isInWeek(week) }
-        val renderedSlots = mutableSetOf<String>()
-
-        for (course in activeCourses) {
-            val slotKey = "${course.dayOfWeek}-${course.startSection}"
-            if (slotKey in renderedSlots) continue
-            renderedSlots.add(slotKey)
-
-            val startClamped = course.startSection.coerceIn(1, sections)
-            val endClamped = course.endSection.coerceIn(startClamped, sections)
+        for (slot in buildWeekGrid(table.courses, week, dayCount, sections)) {
+            val course = slot.courses.first()
+            val startClamped = slot.startSection
+            val endClamped = slot.endSection
             val left = railW + (course.dayOfWeek - 1) * colW + 5f
             val top = gridTop + (startClamped - 1) * rowH + 5f
             val right = railW + course.dayOfWeek * colW - 5f
@@ -234,9 +229,16 @@ object ScheduleImageExporter {
 
             // Course title & location via StaticLayout
             val textWidth = (right - left - 28f).toInt().coerceAtLeast(24)
-            val bodySb = StringBuilder(course.name)
-            if (course.location.isNotBlank()) bodySb.append("\n@").append(course.location)
-            if (course.spanCount() >= 2 && course.teacher.isNotBlank()) bodySb.append("\n").append(course.teacher)
+            val bodySb = if (slot.courses.size > 1) {
+                StringBuilder("${slot.courses.size} 门重叠\n").append(
+                    slot.courses.joinToString("\n") { "${it.startSection}-${it.endSection} ${it.name}" }
+                )
+            } else {
+                StringBuilder(course.name).apply {
+                    if (course.location.isNotBlank()) append("\n@").append(course.location)
+                    if (course.spanCount() >= 2 && course.teacher.isNotBlank()) append("\n").append(course.teacher)
+                }
+            }
 
             val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = pal.title
@@ -246,7 +248,7 @@ object ScheduleImageExporter {
             val layout = StaticLayout.Builder.obtain(bodySb.toString(), 0, bodySb.length, tp, textWidth)
                 .setAlignment(Layout.Alignment.ALIGN_NORMAL)
                 .setLineSpacing(4f, 1.0f)
-                .setMaxLines(if (course.spanCount() >= 2) 6 else 3)
+                .setMaxLines(3 * (endClamped - startClamped + 1))
                 .build()
 
             canvas.save()

@@ -17,7 +17,7 @@
             android:layout_width="20dp"
             android:layout_height="20dp"
             android:layout_marginEnd="6dp"
-            android:contentDescription="校徽"
+            android:contentDescription="@string/school_emblem"
             android:src="@drawable/ic_szai_emblem" />
 
         <TextView
@@ -27,7 +27,7 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="下一节课程"
+            android:text="@string/widget_next_title"
             android:textColor="@color/widget_accent_color"
             android:textSize="12sp"
             android:textStyle="bold" />
@@ -42,7 +42,7 @@
         android:ellipsize="end"
         android:gravity="center_vertical"
         android:maxLines="2"
-        android:text="今日已结课"
+        android:text="@string/widget_finished"
         android:textColor="@color/widget_title_color"
         android:textSize="15sp"
         android:textStyle="bold" />
@@ -54,7 +54,7 @@
         android:layout_marginTop="4dp"
         android:ellipsize="end"
         android:maxLines="1"
-        android:text="第 1 周"
+        android:text="@string/widget_week_default"
         android:textColor="@color/widget_accent_color"
         android:textSize="12sp"
         android:textStyle="bold" />
@@ -66,7 +66,7 @@
         android:layout_marginTop="2dp"
         android:ellipsize="end"
         android:maxLines="1"
-        android:text="苏州农业职业技术学院"
+        android:text="@string/school_name"
         android:textColor="@color/widget_subtitle_color"
         android:textSize="11.5sp" />
 

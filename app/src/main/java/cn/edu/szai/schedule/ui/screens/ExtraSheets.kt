@@ -520,30 +520,24 @@ fun WallpaperCustomizeSheet(
                             valueText = "${blurDp.toInt()} dp",
                             value = blurDp,
                             range = 0f..24f,
-                            onValueChange = {
-                                blurDp = it
-                                onUpdateGlassParams(blurDp, scrimAlpha, cardAlpha)
-                            }
+                            onValueChange = { blurDp = it },
+                            onValueChangeFinished = { onUpdateGlassParams(blurDp, scrimAlpha, cardAlpha) }
                         )
                         GlassSliderRow(
                             label = "背景柔光遮罩",
                             valueText = "${(scrimAlpha * 100).toInt()}%",
                             value = scrimAlpha,
                             range = 0f..0.75f,
-                            onValueChange = {
-                                scrimAlpha = it
-                                onUpdateGlassParams(blurDp, scrimAlpha, cardAlpha)
-                            }
+                            onValueChange = { scrimAlpha = it },
+                            onValueChangeFinished = { onUpdateGlassParams(blurDp, scrimAlpha, cardAlpha) }
                         )
                         GlassSliderRow(
                             label = "课程卡片不透明度",
                             valueText = "${(cardAlpha * 100).toInt()}%",
                             value = cardAlpha,
                             range = 0.50f..1.0f,
-                            onValueChange = {
-                                cardAlpha = it
-                                onUpdateGlassParams(blurDp, scrimAlpha, cardAlpha)
-                            }
+                            onValueChange = { cardAlpha = it },
+                            onValueChangeFinished = { onUpdateGlassParams(blurDp, scrimAlpha, cardAlpha) }
                         )
                     }
                 }
@@ -558,7 +552,8 @@ private fun GlassSliderRow(
     valueText: String,
     value: Float,
     range: ClosedFloatingPointRange<Float>,
-    onValueChange: (Float) -> Unit
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: () -> Unit
 ) {
     val colors = AppleTheme.colors
     Column {
@@ -578,6 +573,7 @@ private fun GlassSliderRow(
         Slider(
             value = value,
             onValueChange = onValueChange,
+            onValueChangeFinished = onValueChangeFinished,
             valueRange = range,
             colors = SliderDefaults.colors(
                 thumbColor = colors.systemBlue,

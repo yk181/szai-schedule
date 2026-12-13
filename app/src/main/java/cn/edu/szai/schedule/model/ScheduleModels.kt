@@ -1,9 +1,6 @@
 package cn.edu.szai.schedule.model
 
-import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Date
-import java.util.Locale
 import java.util.UUID
 
 enum class ThemeMode {
@@ -73,7 +70,7 @@ data class CountdownEvent(
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val showWeekend: Boolean = true,
-    val showNonCurrentWeek: Boolean = true,
+    val showNonCurrentWeek: Boolean = false,
     val dailySections: Int = 12,
     val periodTimes: List<PeriodTime> = DefaultSzaiData.defaultPeriodTimes(),
     val customPortalUrl: String = "",
@@ -109,192 +106,15 @@ data class ParseResult(
     val sourceType: String,
     val diagnostic: String = "",
     val detectedTermName: String? = null,
-    val detectedStartDate: String? = null
+    val detectedStartDate: String? = null,
+    val detectedCurrentWeek: Int? = null,
+    val detectedTotalWeeks: Int? = null
 )
 
-object ScheduleDateUtils {
-    private fun newDateFormat(): SimpleDateFormat =
-        SimpleDateFormat("yyyy-MM-dd", Locale.CHINA)
-
-    fun formatDate(cal: Calendar): String = newDateFormat().format(cal.time)
-
-    fun parseDate(dateStr: String): Calendar? {
-        return try {
-            val d: Date = newDateFormat().parse(dateStr) ?: return null
-            Calendar.getInstance().apply {
-                time = d
-                set(Calendar.HOUR_OF_DAY, 0)
-                set(Calendar.MINUTE, 0)
-                set(Calendar.SECOND, 0)
-                set(Calendar.MILLISECOND, 0)
-            }
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    /** Returns Monday 00:00 of the week containing [cal]. */
-    fun toMonday(cal: Calendar): Calendar {
-        val c = cal.clone() as Calendar
-        c.set(Calendar.HOUR_OF_DAY, 0)
-        c.set(Calendar.MINUTE, 0)
-        c.set(Calendar.SECOND, 0)
-        c.set(Calendar.MILLISECOND, 0)
-        val dow = c.get(Calendar.DAY_OF_WEEK) // Sun=1, Mon=2 .. Sat=7
-        val diff = if (dow == Calendar.SUNDAY) -6 else Calendar.MONDAY - dow
-        c.add(Calendar.DAY_OF_MONTH, diff)
-        return c
-    }
-
-    /** Returns a sensible Monday start date for the current academic semester. */
-    fun defaultTermStartMonday(): String {
-        val now = Calendar.getInstance()
-        val year = now.get(Calendar.YEAR)
-        val month = now.get(Calendar.MONTH) + 1 // 1..12
-        val target = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-            when {
-                month >= 9 -> {
-                    set(Calendar.YEAR, year)
-                    set(Calendar.MONTH, Calendar.SEPTEMBER)
-                    set(Calendar.DAY_OF_MONTH, 1)
-                }
-                month == 1 -> {
-                    set(Calendar.YEAR, year - 1)
-                    set(Calendar.MONTH, Calendar.SEPTEMBER)
-                    set(Calendar.DAY_OF_MONTH, 1)
-                }
-                else -> {
-                    set(Calendar.YEAR, year)
-                    set(Calendar.MONTH, Calendar.MARCH)
-                    set(Calendar.DAY_OF_MONTH, 1)
-                }
-            }
-        }
-        return formatDate(toMonday(target))
-    }
-
-    /** Calculates current week number (1-based) relative to [semesterStartDate]. */
-    fun calculateCurrentWeek(semesterStartDate: String, totalWeeks: Int): Int {
-        val start = parseDate(semesterStartDate)?.let { toMonday(it) } ?: return 1
-        val today = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-        val diffMillis = today.timeInMillis - start.timeInMillis
-        val diffDays = (diffMillis / (24L * 60L * 60L * 1000L)).toInt()
-        val rawWeek = if (diffDays < 0) 1 else (diffDays / 7) + 1
-        return rawWeek.coerceIn(1, totalWeeks.coerceAtLeast(1))
-    }
-
-    /** Returns Calendar for a specific [week] (1-based) and [dayOfWeek] (1=Mon..7=Sun). */
-    fun dateForWeekAndDay(semesterStartDate: String, week: Int, dayOfWeek: Int): Calendar {
-        val start = parseDate(semesterStartDate)?.let { toMonday(it) }
-            ?: toMonday(Calendar.getInstance())
-        start.add(Calendar.DAY_OF_MONTH, (week - 1) * 7 + (dayOfWeek - 1))
-        return start
-    }
-
-    /** Returns 1=Mon .. 7=Sun for today. */
-    fun todayDayOfWeek(): Int {
-        val dow = Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
-        return if (dow == Calendar.SUNDAY) 7 else dow - 1
-    }
-
-    fun isSameDay(a: Calendar, b: Calendar): Boolean {
-        return a.get(Calendar.YEAR) == b.get(Calendar.YEAR) &&
-            a.get(Calendar.DAY_OF_YEAR) == b.get(Calendar.DAY_OF_YEAR)
-    }
-
-    fun dayOfWeekShortLabel(dayOfWeek: Int): String = when (dayOfWeek) {
-        1 -> "周一"
-        2 -> "周二"
-        3 -> "周三"
-        4 -> "周四"
-        5 -> "周五"
-        6 -> "周六"
-        7 -> "周日"
-        else -> "周一"
-    }
-
-    fun dayOfWeekFullLabel(dayOfWeek: Int): String = when (dayOfWeek) {
-        1 -> "星期一"
-        2 -> "星期二"
-        3 -> "星期三"
-        4 -> "星期四"
-        5 -> "星期五"
-        6 -> "星期六"
-        7 -> "星期日"
-        else -> "星期一"
-    }
-
-    fun currentMinutesOfDay(): Int {
-        val c = Calendar.getInstance()
-        return c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE)
-    }
-
-    /** Days remaining from today (00:00) to [targetDateStr] ("yyyy-MM-dd"). Negative if past. */
-    fun daysUntil(targetDateStr: String): Int {
-        val target = parseDate(targetDateStr) ?: return 0
-        val today = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-        val diff = target.timeInMillis - today.timeInMillis
-        return (diff / (24L * 60L * 60L * 1000L)).toInt()
-    }
-}
-
 object DefaultSzaiData {
-    val szaiPortals: List<PortalPreset> = listOf(
-        PortalPreset(
-            id = "wdkb_direct",
-            title = "一键直达 · 我的课表",
-            subtitle = "统一身份认证登录后直接进入苏农「我的课表」页面",
-            url = "https://ehall.szai.edu.cn/jwapp/sys/wdkb/*default/index.do",
-            badge = "最推荐",
-            accentHex = 0xFF007AFF
-        ),
-        PortalPreset(
-            id = "ehall",
-            title = "苏农融合服务平台 (登录直达)",
-            subtitle = "直达统一身份认证登录，进入融合门户后即可自动抓取全学期课表",
-            url = "https://ehall.szai.edu.cn/login?service=https://ehall.szai.edu.cn/new/indexszai.html",
-            badge = "融合门户",
-            accentHex = 0xFF34C759
-        ),
-        PortalPreset(
-            id = "ehallapp_wdkb",
-            title = "苏农课表备用线路 (ehallapp)",
-            subtitle = "融合平台课表应用备用节点，主线路拥堵时可切换",
-            url = "https://ehallapp.szai.edu.cn/jwapp/sys/wdkb/*default/index.do",
-            badge = "备用",
-            accentHex = 0xFF5856D6
-        ),
-        PortalPreset(
-            id = "vpn",
-            title = "校外远程接入 (官方 VPN)",
-            subtitle = "不在校园网时通过学校官方 vpn.szai.edu.cn 访问校内系统",
-            url = "https://vpn.szai.edu.cn",
-            badge = "校外",
-            accentHex = 0xFFAF52DE
-        ),
-        PortalPreset(
-            id = "portal_home",
-            title = "苏州农职院官网",
-            subtitle = "访问学校官方网站主页查阅校历、教务通知与各类入口",
-            url = "https://www.szai.edu.cn/",
-            badge = "官网",
-            accentHex = 0xFFFF9500
-        )
-    )
+    const val DEMO_NAME = "苏州农职院 · 示例课表"
+
+    val szaiPortals: List<PortalPreset> get() = SzaiPortals.presets
 
     /** Standard Jiangsu vocational college 12-section timetable (08:10 start). */
     fun defaultPeriodTimes(): List<PeriodTime> = listOf(
@@ -516,7 +336,7 @@ object DefaultSzaiData {
             )
         )
         return ScheduleTable(
-            name = "苏州农职院 · 示例课表",
+            name = DEMO_NAME,
             semesterStartDate = startDate,
             totalWeeks = 20,
             courses = courses

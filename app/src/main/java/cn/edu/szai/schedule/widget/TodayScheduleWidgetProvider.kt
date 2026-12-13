@@ -12,6 +12,9 @@ import cn.edu.szai.schedule.MainActivity
 import cn.edu.szai.schedule.R
 import cn.edu.szai.schedule.data.ScheduleRepository
 import cn.edu.szai.schedule.model.ScheduleDateUtils
+import cn.edu.szai.schedule.model.coursesOn
+import cn.edu.szai.schedule.model.weekOn
+import java.util.Calendar
 
 class TodayScheduleWidgetProvider : AppWidgetProvider() {
 
@@ -66,17 +69,13 @@ class TodayScheduleWidgetProvider : AppWidgetProvider() {
             val settings = repo.loadSettings()
             val table = state.schedules.firstOrNull { it.id == state.activeScheduleId } ?: state.schedules.first()
 
-            val currentWeek = ScheduleDateUtils.calculateCurrentWeek(table.semesterStartDate, table.totalWeeks)
-            val todayDow = ScheduleDateUtils.todayDayOfWeek()
+            val now = Calendar.getInstance()
+            val week = table.weekOn(now)
+            val todayDow = ScheduleDateUtils.todayDayOfWeek(now)
             val todayLabel = ScheduleDateUtils.dayOfWeekShortLabel(todayDow)
-
             views.setTextViewText(R.id.widget_title, "苏农课表 · $todayLabel")
-            views.setTextViewText(R.id.widget_week_badge, "第${currentWeek}周")
-
-            val todayCourses = table.courses
-                .filter { it.dayOfWeek == todayDow && it.isInWeek(currentWeek) }
-                .sortedBy { it.startSection }
-                .take(3)
+            views.setTextViewText(R.id.widget_week_badge, week.label)
+            val todayCourses = table.coursesOn(week, todayDow).take(3)
 
             val slots = listOf(
                 Triple(R.id.widget_item_1, R.id.widget_item_1_name, R.id.widget_item_1_meta),

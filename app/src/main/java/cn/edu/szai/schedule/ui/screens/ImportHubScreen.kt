@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import cn.edu.szai.schedule.R
 import cn.edu.szai.schedule.model.DefaultSzaiData
 import cn.edu.szai.schedule.model.PortalPreset
+import cn.edu.szai.schedule.model.SzaiPortals
 import cn.edu.szai.schedule.ui.components.AppleCollapsingTopBar
 import cn.edu.szai.schedule.ui.components.AppleGroupedTextFieldRow
 import cn.edu.szai.schedule.ui.components.AppleInsetGroupedSection
@@ -79,7 +80,7 @@ fun ImportHubScreen(
     var showCustomUrlSheet by remember { mutableStateOf(false) }
     var showPasteSheet by remember { mutableStateOf(false) }
     var customUrlInput by remember(customPortalUrl) {
-        mutableStateOf(customPortalUrl.ifBlank { "https://ehall.szai.edu.cn" })
+        mutableStateOf(customPortalUrl.ifBlank { SzaiPortals.primary.url })
     }
     var pasteInput by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
@@ -156,13 +157,13 @@ fun ImportHubScreen(
                     Spacer(Modifier.width(11.dp))
                     Column {
                         Text(
-                            text = "智能双引擎教务抓取",
+                            text = "从苏农教务系统导入",
                             fontSize = 15.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = colors.label
                         )
                         Text(
-                            text = "适配金智融合门户 (Ehall) · 正方 · 强智 · 树维",
+                            text = "导入前可预览课程、周次和上课地点",
                             fontSize = 11.sp,
                             color = colors.secondaryLabel
                         )
@@ -173,21 +174,21 @@ fun ImportHubScreen(
                 HorizontalDivider(thickness = 0.5.dp, color = colors.separator)
                 Spacer(Modifier.height(10.dp))
 
-                StepLine("1", "点击下方「一键直达 · 我的课表」或「融合服务平台」")
+                StepLine("1", "打开融合服务平台，在学校网页中点「登录」")
                 Spacer(Modifier.height(6.dp))
-                StepLine("2", "在统一身份认证页输入学号密码完成登录")
+                StepLine("2", "完成统一身份认证，回到首页找到「我的课表」")
                 Spacer(Modifier.height(6.dp))
-                StepLine("3", "点击底部蓝色「抓取当前页课表」自动拉取全学期课表与开学日期")
+                StepLine("3", "点「抓取当前页课表」，核对学期和上课周次后导入")
 
                 Spacer(Modifier.height(14.dp))
 
                 ApplePillButton(
-                    text = "立即登录苏农 · 一键直达我的课表",
+                    text = "打开苏农融合服务平台",
                     icon = Icons.Rounded.Public,
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
-                        val first = DefaultSzaiData.szaiPortals.first()
-                        onOpenWebPortal(first.url, first.title)
+                        val portal = SzaiPortals.primary
+                        onOpenWebPortal(portal.url, portal.title)
                     }
                 )
             }
@@ -197,7 +198,7 @@ fun ImportHubScreen(
         item {
             AppleInsetGroupedSection(
                 header = "苏州农业职业技术学院 · 官方入口",
-                footer = "提示：若在校外无法直接访问教务内网，请优先尝试「校外 WebVPN 入口」或连接校园网 Wi-Fi 后导入。"
+                footer = "校外无法访问时，可尝试「校外远程接入 (VPN)」，或连接校园网后导入。"
             ) {
                 DefaultSzaiData.szaiPortals.forEach { preset ->
                     PortalPresetRow(
@@ -221,7 +222,7 @@ fun ImportHubScreen(
         item {
             AppleInsetGroupedSection(
                 header = "更多导入方式",
-                footer = "安全说明：所有登录操作均在学校官方网页内本地完成，本软件绝不记录、存储或上传您的教务账号与密码。"
+                footer = "请只在学校官方认证页输入账号和密码。导入前可在本机核对课程、日期和教学周。"
             ) {
                 AppleSettingsRow(
                     title = "从本地文件导入",
@@ -267,7 +268,7 @@ fun ImportHubScreen(
                 )
                 Spacer(Modifier.width(5.dp))
                 Text(
-                    text = "纯本地离线存储 · 隐私零上传",
+                    text = "课表保存在本机，可离线查看",
                     fontSize = 12.sp,
                     color = colors.tertiaryLabel
                 )
@@ -286,6 +287,14 @@ fun ImportHubScreen(
     // Custom Portal URL Sheet (Pure iOS Grouped Form)
     if (showCustomUrlSheet) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val normalized = SzaiPortals.normalizeUrl(customUrlInput)
+        val openCustom: () -> Unit = {
+            if (normalized != null) {
+                onSaveCustomPortalUrl(normalized)
+                showCustomUrlSheet = false
+                onOpenWebPortal(normalized, "自定义教务入口")
+            }
+        }
         ModalBottomSheet(
             onDismissRequest = { showCustomUrlSheet = false },
             sheetState = sheetState,
@@ -301,14 +310,9 @@ fun ImportHubScreen(
                 AppleSheetHeader(
                     title = "打开自定义教务网址",
                     confirmText = "前往",
-                    confirmEnabled = customUrlInput.isNotBlank(),
+                    confirmEnabled = normalized != null,
                     onCancel = { showCustomUrlSheet = false },
-                    onConfirm = {
-                        val normalized = normalizeUrl(customUrlInput)
-                        onSaveCustomPortalUrl(normalized)
-                        showCustomUrlSheet = false
-                        onOpenWebPortal(normalized, "自定义教务入口")
-                    }
+                    onConfirm = openCustom
                 )
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -316,12 +320,13 @@ fun ImportHubScreen(
                 ) {
                     AppleInsetGroupedSection(
                         header = "教务或门户地址",
-                        footer = "支持输入苏州农职院特定教务网址或端口号（http:// 或 https://）。"
+                        footer = if (normalized == null) "请输入有效的 HTTP 或 HTTPS 网址。"
+                            else "登录前请核对学校域名，建议使用 HTTPS。"
                     ) {
                         AppleGroupedTextFieldRow(
                             value = customUrlInput,
                             onValueChange = { customUrlInput = it },
-                            placeholder = "例如：https://ehall.szai.edu.cn",
+                            placeholder = SzaiPortals.primary.url,
                             showDivider = false
                         )
                     }
@@ -329,12 +334,8 @@ fun ImportHubScreen(
                         text = "在内置浏览器中打开",
                         icon = Icons.Rounded.Language,
                         modifier = Modifier.fillMaxWidth(),
-                        onClick = {
-                            val normalized = normalizeUrl(customUrlInput)
-                            onSaveCustomPortalUrl(normalized)
-                            showCustomUrlSheet = false
-                            onOpenWebPortal(normalized, "自定义教务入口")
-                        }
+                        enabled = normalized != null,
+                        onClick = openCustom
                     )
                 }
             }
@@ -509,15 +510,5 @@ private fun PortalPresetRow(
                 color = colors.separator
             )
         }
-    }
-}
-
-private fun normalizeUrl(raw: String): String {
-    val trimmed = raw.trim()
-    if (trimmed.isBlank()) return "https://ehall.szai.edu.cn"
-    return if (trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true)) {
-        trimmed
-    } else {
-        "https://$trimmed"
     }
 }

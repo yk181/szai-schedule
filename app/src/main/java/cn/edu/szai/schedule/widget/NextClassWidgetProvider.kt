@@ -11,6 +11,9 @@ import cn.edu.szai.schedule.MainActivity
 import cn.edu.szai.schedule.R
 import cn.edu.szai.schedule.data.ScheduleRepository
 import cn.edu.szai.schedule.model.ScheduleDateUtils
+import cn.edu.szai.schedule.model.coursesOn
+import cn.edu.szai.schedule.model.weekOn
+import java.util.Calendar
 
 class NextClassWidgetProvider : AppWidgetProvider() {
 
@@ -59,18 +62,16 @@ class NextClassWidgetProvider : AppWidgetProvider() {
             val state = repo.loadState()
             val settings = repo.loadSettings()
             val table = state.schedules.firstOrNull { it.id == state.activeScheduleId } ?: state.schedules.first()
-            val curWeek = ScheduleDateUtils.calculateCurrentWeek(table.semesterStartDate, table.totalWeeks)
-            val todayDow = ScheduleDateUtils.todayDayOfWeek()
-            val nowMin = ScheduleDateUtils.currentMinutesOfDay()
-
-            val todayCourses = table.courses
-                .filter { it.dayOfWeek == todayDow && it.isInWeek(curWeek) }
-                .sortedBy { it.startSection }
+            val now = Calendar.getInstance()
+            val week = table.weekOn(now)
+            val todayDow = ScheduleDateUtils.todayDayOfWeek(now)
+            val nowMin = ScheduleDateUtils.currentMinutesOfDay(now)
+            val todayCourses = table.coursesOn(week, todayDow)
 
             val ongoing = todayCourses.firstOrNull { c ->
                 val s = settings.periodTimes.firstOrNull { it.section == c.startSection }?.startMinutes() ?: 0
                 val e = settings.periodTimes.firstOrNull { it.section == c.endSection }?.endMinutes() ?: 0
-                nowMin in s..e
+                nowMin in s until e
             }
             val next = ongoing ?: todayCourses.firstOrNull { c ->
                 val s = settings.periodTimes.firstOrNull { it.section == c.startSection }?.startMinutes() ?: 0
@@ -98,7 +99,7 @@ class NextClassWidgetProvider : AppWidgetProvider() {
                     next.location.ifBlank { settings.schoolName }
                 )
             } else {
-                views.setTextViewText(R.id.next_widget_status, "第${curWeek}周 · ${ScheduleDateUtils.dayOfWeekShortLabel(todayDow)}")
+                views.setTextViewText(R.id.next_widget_status, "${week.label} · ${ScheduleDateUtils.dayOfWeekShortLabel(todayDow)}")
                 views.setTextViewText(
                     R.id.next_widget_course,
                     if (todayCourses.isEmpty()) "今日无排课" else "今日课程已结束"

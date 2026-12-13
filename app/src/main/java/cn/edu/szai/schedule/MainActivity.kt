@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.viewModels
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -37,7 +38,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewmodel.compose.viewModel
 import cn.edu.szai.schedule.model.CountdownEvent
 import cn.edu.szai.schedule.model.Course
 import cn.edu.szai.schedule.model.ThemeMode
@@ -65,12 +65,18 @@ import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
 
+    private val vm: ScheduleViewModel by viewModels()
+
+    override fun onResume() {
+        super.onResume()
+        vm.refreshClock()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
         setContent {
-            val vm: ScheduleViewModel = viewModel()
             val uiState by vm.uiState.collectAsState()
 
             val isDark = when (uiState.settings.themeMode) {
@@ -130,49 +136,19 @@ private fun SzaiScheduleRoot(viewModel: ScheduleViewModel, isDarkTheme: Boolean)
     val importFileLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
-        if (uri != null) {
-            try {
-                val text = context.contentResolver.openInputStream(uri)
-                    ?.bufferedReader(Charsets.UTF_8)
-                    ?.use { it.readText() }
-                    .orEmpty()
-                viewModel.parseRawTextOrFile(text)
-            } catch (e: Exception) {
-                viewModel.showToast("读取文件失败：${e.message ?: "未知错误"}")
-            }
-        }
+        uri?.let(viewModel::importDocument)
     }
 
     val exportIcsLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/calendar")
     ) { uri ->
-        if (uri != null) {
-            try {
-                val content = viewModel.buildIcsExportContent()
-                context.contentResolver.openOutputStream(uri)?.use {
-                    it.write(content.toByteArray(Charsets.UTF_8))
-                }
-                viewModel.showToast("已导出 ICS 日历文件，可直接用系统日历打开")
-            } catch (e: Exception) {
-                viewModel.showToast("导出失败：${e.message ?: "未知错误"}")
-            }
-        }
+        uri?.let { viewModel.exportDocument(it, asCalendar = true) }
     }
 
     val exportJsonLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
-        if (uri != null) {
-            try {
-                val content = viewModel.buildJsonExportContent()
-                context.contentResolver.openOutputStream(uri)?.use {
-                    it.write(content.toByteArray(Charsets.UTF_8))
-                }
-                viewModel.showToast("已导出 JSON 课表备份文件")
-            } catch (e: Exception) {
-                viewModel.showToast("导出失败：${e.message ?: "未知错误"}")
-            }
-        }
+        uri?.let { viewModel.exportDocument(it, asCalendar = false) }
     }
 
     val installPermissionLauncher = rememberLauncherForActivityResult(
@@ -418,10 +394,12 @@ private fun SzaiScheduleRoot(viewModel: ScheduleViewModel, isDarkTheme: Boolean)
     uiState.pendingImport?.let { pending ->
         ImportPreviewSheet(
             parseResult = pending,
+            activeSchedule = uiState.activeSchedule,
+            settings = uiState.settings,
             onDismiss = viewModel::dismissPendingImport,
-            onConfirmImport = { selected, mode, newName ->
+            onConfirmImport = { selected, mode, newName, term ->
                 activeWebPortal = null
-                viewModel.confirmImport(selected, mode, newName)
+                viewModel.confirmImport(selected, mode, newName, term)
             }
         )
     }

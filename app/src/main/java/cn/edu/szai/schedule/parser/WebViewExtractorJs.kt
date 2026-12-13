@@ -92,6 +92,9 @@ object WebViewExtractorJs {
                     if (win.fetch) {
                         var origFetch = win.fetch;
                         win.fetch = function(input) {
+                            // Active imports already deliver their own payload. Recording these
+                            // individual weeks again can displace a complete semester response.
+                            if (arguments[1] && arguments[1].__szaiImport) return origFetch.apply(this, arguments);
                             var reqUrl = (typeof input === 'string') ? input : (input && input.url ? input.url : '');
                             return origFetch.apply(this, arguments).then(function(resp) {
                                 try {
@@ -214,82 +217,94 @@ object WebViewExtractorJs {
                 };
             }
 
-            async function tryFetchSzaiOfficialApis(payload) {
-                var host = (location.hostname || '').toLowerCase();
-                if (host.indexOf('szai.edu.cn') < 0 && host.indexOf('szai.com') < 0) return;
-                if (host.indexOf('authserver') >= 0) return;
-
-                // 1. Try SZAI Fusion Portal exclusive API (getXnxqzc.do + getWdkbxx.do across all weeks)
+            // Bound the whole sync and each request. Slow weeks can be retried once without
+            // leaving the import sheet waiting forever on a stalled response.
+            var deadline = Date.now() + 28000;
+            async function requestJson(path, method) {
+                var remaining = deadline - Date.now();
+                if (remaining <= 0) return null;
+                var controller = typeof AbortController === 'function' ? new AbortController() : null;
+                var options = { credentials: 'same-origin', method: method || 'GET', __szaiImport: true };
+                if (controller) options.signal = controller.signal;
+                var timer;
                 try {
-                    var termResp = await fetch('/psfw/sys/pswdkbapp/wdkbcx/getXnxqzc.do', { credentials: 'include' });
-                    if (termResp.ok) {
-                        var termJson = await termResp.json();
-                        var td = termJson && termJson.data ? termJson.data : null;
-                        if (td && td.XN && td.XQ) {
-                            payload.szaiTerm = td;
-                            var maxW = Math.min(Math.max(parseInt(td.ZZC, 10) || 20, 16), 24);
-                            var tasks = [];
-                            for (var w = 1; w <= maxW; w++) {
-                                (function(weekNum) {
-                                    var param = encodeURIComponent(JSON.stringify({
-                                        XN: String(td.XN),
-                                        XQ: String(td.XQ),
-                                        ZC: weekNum,
-                                        SJBZ: '3'
-                                    }));
-                                    tasks.push(
-                                        fetch('/psfw/sys/pswdkbapp/wdkbcx/getWdkbxx.do?data=' + param, { credentials: 'include' })
-                                            .then(function(r) { return r.ok ? r.json() : null; })
-                                            .then(function(j) {
-                                                if (j && Array.isArray(j.data) && j.data.length > 0) {
-                                                    return { zc: weekNum, data: j.data };
-                                                }
-                                                return null;
-                                            })
-                                            .catch(function() { return null; })
-                                    );
-                                })(w);
-                            }
-                            var results = await Promise.all(tasks);
-                            for (var idx = 0; idx < results.length; idx++) {
-                                if (results[idx]) payload.szaiWeeks.push(results[idx]);
+                    var timeout = new Promise(function(resolve) {
+                        timer = setTimeout(function() {
+                            if (controller) controller.abort();
+                            resolve(null);
+                        }, Math.min(5000, remaining));
+                    });
+                    var request = fetch(path, options).then(function(r) { return r.ok ? r.json() : null; });
+                    return await Promise.race([request, timeout]);
+                } catch (e) {
+                    return null;
+                } finally {
+                    clearTimeout(timer);
+                }
+            }
+
+            async function fetchTermWeeks(payload, term) {
+                var total = parseInt(term.ZZC, 10);
+                if (!(total >= 1 && total <= 25)) total = 20;
+                var current = parseInt(term.DQZC, 10);
+                if (current > total && current <= 25) total = current;
+                payload.szaiTerm = term;
+                payload.szaiExpectedWeeks = total;
+
+                var nextWeek = 1;
+                async function worker() {
+                    while (nextWeek <= total && Date.now() < deadline) {
+                        var week = nextWeek++;
+                        var param = encodeURIComponent(JSON.stringify({
+                            XN: String(term.XN), XQ: String(term.XQ), ZC: week, SJBZ: '3'
+                        }));
+                        for (var attempt = 0; attempt < 2; attempt++) {
+                            var result = await requestJson('/psfw/sys/pswdkbapp/wdkbcx/getWdkbxx.do?data=' + param);
+                            if (result && result.success !== false && Array.isArray(result.data)) {
+                                // Empty arrays are valid holidays. Missing arrays are failed weeks.
+                                payload.szaiWeeks.push({ zc: week, data: result.data });
+                                break;
                             }
                         }
                     }
-                } catch (e) {}
+                }
+                await Promise.all([worker(), worker(), worker(), worker()]);
+                payload.szaiWeeks.sort(function(a, b) { return a.zc - b.zc; });
+            }
 
-                // 2. Also try standard Wisedu Ehall wdkb endpoint if on ehall/ehallapp
-                if (payload.szaiWeeks.length === 0) {
-                    try {
-                        var xqResp = await fetch('/jwapp/sys/wdkb/modules/jshkcb/dqxnxq.do', {
-                            method: 'POST',
-                            credentials: 'include'
-                        });
-                        if (xqResp.ok) {
-                            var xqJson = await xqResp.json();
-                            var rows = xqJson && xqJson.datas && xqJson.datas.dqxnxq && xqJson.datas.dqxnxq.rows;
-                            var xnxqdm = rows && rows[0] ? rows[0].DM : '';
-                            if (xnxqdm) {
-                                var kbResp = await fetch('/jwapp/sys/wdkb/modules/xskcb/xskcb.do?XNXQDM=' + encodeURIComponent(xnxqdm), {
-                                    method: 'POST',
-                                    credentials: 'include'
-                                });
-                                if (kbResp.ok) {
-                                    var kbText = await kbResp.text();
-                                    if (kbText && kbText.indexOf('"rows"') >= 0) {
-                                        payload.captured.push({ url: 'wdkb/xskcb.do', body: kbText, ts: Date.now() });
-                                    }
-                                }
-                            }
-                        }
-                    } catch (e) {}
+            async function tryFetchSzaiOfficialApis(payload) {
+                if (location.origin !== 'https://ehall.szai.edu.cn' &&
+                    location.origin !== 'https://ehallapp.szai.edu.cn') return;
+
+                var response = await requestJson('/psfw/sys/pswdkbapp/wdkbcx/getXnxqzc.do');
+                var term = response && response.data;
+                if (term && term.XN && term.XQ) {
+                    await fetchTermWeeks(payload, term);
+                    if (payload.szaiWeeks.length > 0) return;
+                }
+
+                // Standard Ehall uses one independent semester response.
+                var xq = await requestJson('/jwapp/sys/wdkb/modules/jshkcb/dqxnxq.do', 'POST');
+                var rows = xq && xq.datas && xq.datas.dqxnxq && xq.datas.dqxnxq.rows;
+                var termCode = rows && rows[0] && rows[0].DM;
+                if (termCode) {
+                    var kb = await requestJson('/jwapp/sys/wdkb/modules/xskcb/xskcb.do?XNXQDM=' +
+                        encodeURIComponent(termCode), 'POST');
+                    var classes = kb && kb.datas && kb.datas.xskcb && kb.datas.xskcb.rows;
+                    if (Array.isArray(classes) && classes.length > 0) {
+                        payload.szaiExpectedWeeks = 0;
+                        payload.captured.push({ url: 'wdkb/xskcb.do', body: JSON.stringify(kb), ts: Date.now() });
+                    }
                 }
             }
 
             (async function() {
                 var payload = collectDomSnapshot();
-                await tryFetchSzaiOfficialApis(payload);
-                finish(payload);
+                try {
+                    await tryFetchSzaiOfficialApis(payload);
+                } finally {
+                    finish(payload);
+                }
             })();
         })();
     """.trimIndent()

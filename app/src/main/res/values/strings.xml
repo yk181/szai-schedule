@@ -5,4 +5,11 @@
     <string name="widget_description">快速查看苏州农业职业技术学院今日课程安排</string>
     <string name="widget_next_label">苏农下节课提醒</string>
     <string name="widget_next_description">在桌面紧凑卡片上实时显示下一节课程与教室</string>
+    <string name="school_emblem">校徽</string>
+    <string name="school_name">苏州农业职业技术学院</string>
+    <string name="widget_next_title">下一节课程</string>
+    <string name="widget_finished">今日已结课</string>
+    <string name="widget_week_default">第1周</string>
+    <string name="widget_today_title">苏农课表 · 今日</string>
+    <string name="widget_empty_today">今日暂无课程，享受轻松时光</string>
 </resources>

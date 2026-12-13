@@ -2,6 +2,7 @@ package cn.edu.szai.schedule.parser
 
 import cn.edu.szai.schedule.model.Course
 import cn.edu.szai.schedule.model.ParseResult
+import cn.edu.szai.schedule.model.ScheduleDateUtils
 import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
@@ -9,6 +10,7 @@ import com.google.gson.JsonParser
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
+import java.util.Calendar
 import kotlin.math.abs
 
 /**
@@ -23,15 +25,29 @@ import kotlin.math.abs
  */
 object EduScheduleParser {
 
-    /** Parses the aggregated payload returned by [WebViewExtractorJs.EXTRACTOR_JS]. */
+    /** Parses the aggregated payload returned by [WebViewExtractorJs.ASYNC_EXTRACTOR_JS]. */
     fun parseFromWebPayload(payloadJson: String): ParseResult {
         return try {
             val root = JsonParser.parseString(payloadJson).asJsonObject
             val pageTitle = root.optString("title")
             val pageUrl = root.optString("url")
 
-            // 0. SZAI Exclusive Fusion Portal API (getXnxqzc.do + getWdkbxx.do across all weeks!)
-            val szaiWeeks = root.getAsJsonArray("szaiWeeks")
+            // An empty data array means no lessons. A missing response means a failed request.
+            val szaiWeeks = root.optArray("szaiWeeks")
+            val expected = root.optInt("szaiExpectedWeeks")
+            if (expected in 1..25) {
+                val received = (szaiWeeks ?: JsonArray()).mapNotNull { item ->
+                    val week = item.takeIf { it.isJsonObject }?.asJsonObject
+                    week?.takeIf { it.optArray("data") != null }?.optInt("zc")
+                }.toSet()
+                val missing = (1..expected).filterNot(received::contains)
+                if (missing.isNotEmpty()) {
+                    return ParseResult(
+                        emptyList(), "苏农融合服务平台",
+                        "${WeekParser.formatWeeks(missing)}课表未获取成功，已暂停导入。请检查网络和登录状态后重新识别。"
+                    )
+                }
+            }
             if (szaiWeeks != null && szaiWeeks.size() > 0) {
                 val szaiTerm = root.optObject("szaiTerm")
                 val res = parseSzaiFusionWeeks(szaiWeeks, szaiTerm)
@@ -41,38 +57,28 @@ object EduScheduleParser {
             }
 
             // 1. Sniffed XHR/Fetch API responses (highest precision!)
-            val captured = root.getAsJsonArray("captured")
+            val captured = root.optArray("captured")
             if (captured != null) {
-                val allSniffed = mutableListOf<Course>()
-                var sourceLabel = ""
-                var termName: String? = null
                 // Prefer newest captured payloads first
                 for (i in captured.size() - 1 downTo 0) {
-                    val item = captured[i].asJsonObject
+                    val item = captured[i].takeIf { it.isJsonObject }?.asJsonObject ?: continue
                     val body = item.optString("body")
                     if (body.isBlank()) continue
                     val res = parseJsonText(body)
                     if (res.courses.isNotEmpty()) {
-                        allSniffed.addAll(res.courses)
-                        if (sourceLabel.isBlank()) sourceLabel = res.sourceType
-                        if (termName == null) termName = res.detectedTermName
-                        break // Use the latest valid timetable API response
+                        return res.copy(
+                            courses = normalizeAndColorize(res.courses),
+                            sourceType = "${res.sourceType}（接口直捕）",
+                            diagnostic = "已从教务系统数据接口提取课程。"
+                        )
                     }
-                }
-                if (allSniffed.isNotEmpty()) {
-                    return ParseResult(
-                        courses = normalizeAndColorize(allSniffed),
-                        sourceType = "$sourceLabel（接口直捕）",
-                        diagnostic = "已通过教务系统数据接口自动精准提取课程。",
-                        detectedTermName = termName
-                    )
                 }
             }
 
             // 2. Direct DOM-extracted course objects (e.g., Ehall/Zhengfang cards in JS)
-            val domCourses = root.getAsJsonArray("domCourses")
+            val domCourses = root.optArray("domCourses")
             if (domCourses != null && domCourses.size() > 0) {
-                val parsed = parseGenericJsonArray(domCourses)
+                val parsed = parseCourseRows(domCourses)
                 if (parsed.isNotEmpty()) {
                     return ParseResult(
                         courses = normalizeAndColorize(parsed),
@@ -83,10 +89,10 @@ object EduScheduleParser {
             }
 
             // 3. Parse HTML snapshots from main document + all same-origin iframes via Jsoup
-            val htmlFrames = root.getAsJsonArray("frames")
+            val htmlFrames = root.optArray("frames")
             if (htmlFrames != null) {
                 for (el in htmlFrames) {
-                    val frameObj = el.asJsonObject
+                    val frameObj = el.takeIf { it.isJsonObject }?.asJsonObject ?: continue
                     val html = frameObj.optString("html")
                     if (html.isBlank()) continue
                     val res = parseHtml(html)
@@ -106,24 +112,22 @@ object EduScheduleParser {
     }
 
     /** Universal entry for file import (HTML, JSON, CSV, ICS) or pasted text. */
-    fun parseAny(raw: String): ParseResult {
-        val text = raw.trim()
+    fun parseAny(raw: String, activeSemesterStartDate: String? = null): ParseResult {
+        val text = raw.trim().removePrefix("\uFEFF").trimStart()
         if (text.isBlank()) {
             return ParseResult(emptyList(), "空内容", "请先选择文件或粘贴课表内容。")
         }
 
         // ICS iCalendar
         if (text.contains("BEGIN:VCALENDAR") || text.contains("BEGIN:VEVENT")) {
-            val icsCourses = parseIcs(text)
-            if (icsCourses.isNotEmpty()) {
-                return ParseResult(normalizeAndColorize(icsCourses), "ICS 日历文件")
-            }
+            val ics = parseIcs(text, activeSemesterStartDate)
+            if (ics.courses.isNotEmpty() || ics.diagnostic.isNotEmpty()) return ics
         }
 
         // JSON
         if (text.startsWith("{") || text.startsWith("[")) {
             val jsonRes = parseJsonText(text)
-            if (jsonRes.courses.isNotEmpty()) {
+            if (jsonRes.courses.isNotEmpty() || jsonRes.diagnostic.isNotEmpty()) {
                 return jsonRes.copy(courses = normalizeAndColorize(jsonRes.courses))
             }
         }
@@ -186,14 +190,14 @@ object EduScheduleParser {
             val weekObj = weekEl.asJsonObject
             val zc = weekObj.optInt("zc", 0)
             if (zc !in 1..25) continue
-            val daysArr = weekObj.getAsJsonArray("data") ?: continue
+            val daysArr = weekObj.optArray("data") ?: continue
 
             for (dayEl in daysArr) {
                 if (!dayEl.isJsonObject) continue
                 val dayObj = dayEl.asJsonObject
                 val day = parseDayOfWeek(dayObj.firstNonBlank("day", "XQJ", "SKXQ"))
                 if (day !in 1..7) continue
-                val kcxxArr = dayObj.getAsJsonArray("kcxx") ?: continue
+                val kcxxArr = dayObj.optArray("kcxx") ?: continue
 
                 for (kcEl in kcxxArr) {
                     if (!kcEl.isJsonObject) continue
@@ -202,7 +206,7 @@ object EduScheduleParser {
                     if (rawName.isBlank()) continue
                     val startSec = kc.optInt("KSJC", 0)
                     val endSec = kc.optInt("JSJC", startSec).coerceAtLeast(startSec)
-                    if (startSec !in 1..14) continue
+                    if (startSec !in 1..12) continue
 
                     // Per SZAI index.js: JSDM format is "教室名@..." (e.g. "西园A302@...")
                     val rawJsdm = kc.firstNonBlank("JSDM", "JASMC", "JXDD", "CDMC")
@@ -217,8 +221,8 @@ object EduScheduleParser {
                     val key = SessionKey(
                         name = cleanCourseName(rawName),
                         day = day,
-                        startSec = startSec.coerceIn(1, 12),
-                        endSec = endSec.coerceIn(startSec.coerceIn(1, 12), 12),
+                        startSec = startSec,
+                        endSec = endSec.coerceAtMost(12),
                         location = cleanField(locationPart),
                         teacher = cleanField(teacher)
                     )
@@ -229,6 +233,7 @@ object EduScheduleParser {
 
         val courses = mergedWeeks.entries.map { (k, weeksSet) ->
             Course(
+                colorIndex = -1,
                 name = k.name,
                 teacher = k.teacher,
                 location = k.location,
@@ -247,15 +252,14 @@ object EduScheduleParser {
             if (nextYear.isNotBlank()) "$xn-${nextYear}学年 $xqText" else "${xn}学年 $xqText"
         } else null
 
-        val rawStartDate = szaiTerm?.firstNonBlank("XQKSRQ")?.take(10)
-            ?.takeIf { Regex("""^\d{4}-\d{2}-\d{2}$""").matches(it) }
-
         return ParseResult(
             courses = courses,
             sourceType = "苏农融合服务平台（官方接口直捕）",
-            diagnostic = "已通过苏州农职院融合门户官方接口自动同步全学期课表。",
+            diagnostic = "已从苏州农职院融合门户提取课程。",
             detectedTermName = termLabel,
-            detectedStartDate = rawStartDate
+            detectedStartDate = szaiTerm?.startDate(),
+            detectedCurrentWeek = szaiTerm?.optInt("DQZC")?.takeIf { it in 1..25 },
+            detectedTotalWeeks = szaiTerm?.optInt("ZZC")?.takeIf { it in 1..25 }
         )
     }
 
@@ -271,202 +275,98 @@ object EduScheduleParser {
         }
 
         if (element.isJsonArray) {
-            val list = parseGenericJsonArray(element.asJsonArray)
-            return ParseResult(list, "JSON 课表数据")
+            return ParseResult(parseCourseRows(element.asJsonArray), "JSON 课表数据")
         }
-
         if (!element.isJsonObject) return ParseResult(emptyList(), "非JSON对象")
         val obj = element.asJsonObject
 
-        // A. 正方新教务 (jwglxt): { "kbList": [ ... ], "xsxx": { ... } }
-        if (obj.has("kbList") && obj.get("kbList").isJsonArray) {
-            val courses = parseZhengfangKbList(obj.getAsJsonArray("kbList"))
-            val term = obj.optObject("xsxx")?.optString("XNM")?.takeIf { it.isNotBlank() }?.let { xnm ->
-                val xqm = obj.optObject("xsxx")?.optString("XQMMC").orEmpty()
-                "${xnm}学年 第${xqm}学期"
-            }
+        // The server's current week was only valid at capture time, never on file restore.
+        if (obj.optArray("szaiWeeks") != null) {
+            return parseFromWebPayload(jsonStr).copy(detectedCurrentWeek = null)
+        }
+
+        obj.optArray("kbList")?.let { rows ->
+            val courses = parseCourseRows(rows)
             if (courses.isNotEmpty()) {
+                val xsxx = obj.optObject("xsxx")
+                val term = xsxx?.optString("XNM")?.takeIf { it.isNotBlank() }?.let { xnm ->
+                    "${xnm}学年 第${xsxx.optString("XQMMC")}学期"
+                }
                 return ParseResult(courses, "正方教务系统", detectedTermName = term)
             }
         }
 
-        // B. 金智教育 Ehall (wdkb): { "datas": { "xskcb": { "rows": [...] } } } or cxxszhxqkb
-        if (obj.has("datas") && obj.get("datas").isJsonObject) {
-            val datas = obj.getAsJsonObject("datas")
-            for (key in datas.keySet()) {
-                val sub = datas.get(key)
-                if (sub != null && sub.isJsonObject) {
-                    val subObj = sub.asJsonObject
-                    val rows = subObj.getAsJsonArray("rows")
-                    if (rows != null && rows.size() > 0) {
-                        val courses = parseEhallRows(rows)
-                        if (courses.isNotEmpty()) {
-                            return ParseResult(courses, "金智融合门户(Ehall)")
-                        }
-                    }
-                } else if (sub != null && sub.isJsonArray) {
-                    val courses = parseEhallRows(sub.asJsonArray)
-                    if (courses.isNotEmpty()) {
-                        return ParseResult(courses, "金智融合门户(Ehall)")
-                    }
-                }
-            }
+        obj.optObject("datas")?.entrySet()?.forEach { (_, sub) ->
+            val rows = when {
+                sub.isJsonObject -> sub.asJsonObject.optArray("rows")
+                sub.isJsonArray -> sub.asJsonArray
+                else -> null
+            } ?: return@forEach
+            val courses = parseCourseRows(rows)
+            if (courses.isNotEmpty()) return ParseResult(courses, "金智融合门户(Ehall)")
         }
 
-        // C. 本应用备份格式 / WakeUp / 常见包装数组
         for (arrayKey in listOf("courses", "rows", "data", "list", "result", "kb", "kblist")) {
-            val child = obj.get(arrayKey)
-            if (child != null && child.isJsonArray) {
-                val arr = child.asJsonArray
-                val ehallTry = parseEhallRows(arr)
-                if (ehallTry.isNotEmpty()) return ParseResult(ehallTry, "金智教务数据")
-                val zfTry = parseZhengfangKbList(arr)
-                if (zfTry.isNotEmpty()) return ParseResult(zfTry, "正方教务数据")
-                val genTry = parseGenericJsonArray(arr)
-                if (genTry.isNotEmpty()) {
+            val child = obj.get(arrayKey) ?: continue
+            if (child.isJsonArray) {
+                val courses = parseCourseRows(child.asJsonArray)
+                if (courses.isNotEmpty()) {
                     return ParseResult(
-                        genTry,
-                        "JSON 课表备份",
-                        detectedTermName = obj.optString("name").takeIf { it.isNotBlank() }
+                        courses, "JSON 课表数据",
+                        detectedTermName = obj.optString("name").takeIf { it.isNotBlank() },
+                        detectedStartDate = obj.startDate(),
+                        detectedTotalWeeks = obj.optInt("totalWeeks").takeIf { it in 1..25 }
                     )
                 }
-            } else if (child != null && child.isJsonObject) {
+            } else if (child.isJsonObject) {
                 val nested = parseJsonText(child.toString())
                 if (nested.courses.isNotEmpty()) return nested
             }
         }
-
         return ParseResult(emptyList(), "未匹配JSON")
     }
 
-    /** Parses 金智 Ehall WDKB rows (e.g., KCM, SKJS, JASMC, SKXQ, KSJC, JSJC, SKZC, ZCMC). */
-    private fun parseEhallRows(rows: JsonArray): List<Course> {
-        val result = mutableListOf<Course>()
-        for (el in rows) {
-            if (!el.isJsonObject) continue
-            val o = el.asJsonObject
-            val name = o.firstNonBlank("KCM", "KCMC", "kcm", "kcmc", "courseName")
-            if (name.isBlank()) continue
+    /** Decode each row independently. The wrapper alone cannot tell Ehall, Zhengfang and backups apart. */
+    private fun parseCourseRows(rows: JsonArray): List<Course> = rows.mapNotNull { el ->
+        val o = el.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
+        val name = o.firstNonBlank("name", "courseName", "KCM", "KCMC", "kcm", "kcmc", "title")
+        val day = parseDayOfWeek(o.firstNonBlank("dayOfWeek", "day", "SKXQ", "XQJ", "skxq", "xqj", "xqjmc", "weekday"))
+        if (name.isBlank() || day !in 1..7) return@mapNotNull null
 
-            val day = parseDayOfWeek(o.firstNonBlank("SKXQ", "XQJ", "skxq", "xqj", "dayOfWeek"))
-            val ksjc = o.firstNonBlank("KSJC", "ksjc", "startSection").toIntOrNull()
-            val jsjc = o.firstNonBlank("JSJC", "jsjc", "endSection").toIntOrNull()
-            val jcRange = parseSectionRange(o.firstNonBlank("JCS", "JCDM", "SKJC", "jcs"))
+        val sections = o.optArray("sections")?.joinToString(",") { it.asIntOrNull()?.toString().orEmpty() }
+            ?: o.firstNonBlank("sections", "jcs", "JCS", "JCDM", "SKJC", "jc", "jcor")
+        val sectionRange = parseSectionRange(sections)
+        val start = o.firstNonBlank("startSection", "startNode", "KSJC", "ksjc").toIntOrNull()
+            ?: sectionRange?.first ?: return@mapNotNull null
+        if (start !in 1..12) return@mapNotNull null
+        val end = o.firstNonBlank("endSection", "JSJC", "jsjc").toIntOrNull()
+            ?: o.optInt("step").takeIf { it > 0 }?.let { start + it - 1 }
+            ?: sectionRange?.second ?: start
 
-            val startSec = ksjc ?: jcRange?.first ?: continue
-            val endSec = (jsjc ?: jcRange?.second ?: startSec).coerceAtLeast(startSec)
-            if (day !in 1..7 || startSec !in 1..14) continue
-
-            val teacher = o.firstNonBlank("SKJS", "JSM", "JSXM", "XM", "skjs", "teacher")
-            val location = o.firstNonBlank("JASMC", "JXDD", "SKDD", "CDMC", "jasmc", "location")
+        val weekArray = o.optArray("weeks")
+        val weeks = if (weekArray != null) {
+            weekArray.mapNotNull { it.asIntOrNull() }.filter { it in 1..25 }.distinct().sorted()
+        } else {
             val skzc = o.firstNonBlank("SKZC", "skzc")
-            val zcmc = o.firstNonBlank("ZCMC", "ZCD", "zcmc", "weeksText")
-            val weeks = when {
-                skzc.isNotBlank() && skzc.all { it == '0' || it == '1' } -> WeekParser.parseWeeks(skzc)
-                zcmc.isNotBlank() -> WeekParser.parseWeeks(zcmc)
-                else -> (1..16).toList()
-            }
-            val credit = o.firstNonBlank("XF", "xf", "credit")
-
-            result.add(
-                Course(
-                    name = cleanCourseName(name),
-                    teacher = cleanField(teacher),
-                    location = cleanField(location),
-                    dayOfWeek = day,
-                    startSection = startSec.coerceIn(1, 12),
-                    endSection = endSec.coerceIn(startSec.coerceIn(1, 12), 12),
-                    weeks = weeks,
-                    credit = credit
-                )
-            )
+            val text = o.firstNonBlank("weeks", "weeksText", "ZCMC", "ZCD", "zcd", "zcmc", "weekRange")
+            // Some Ehall systems provide SKZC as a human-readable range instead of a mask.
+            val mask = skzc.takeIf { it.length >= 8 && it.all { bit -> bit == '0' || bit == '1' } }
+            WeekParser.parseWeeks(mask ?: text.ifBlank { skzc })
         }
-        return result
-    }
+        if (weeks.isEmpty()) return@mapNotNull null
 
-    /** Parses 正方新教务 kbList rows (kcmc, xm, cdmc, xqj, jcs, zcd). */
-    private fun parseZhengfangKbList(kbList: JsonArray): List<Course> {
-        val result = mutableListOf<Course>()
-        for (el in kbList) {
-            if (!el.isJsonObject) continue
-            val o = el.asJsonObject
-            val name = o.firstNonBlank("kcmc", "KCMC", "kcm")
-            if (name.isBlank()) continue
-
-            val day = parseDayOfWeek(o.firstNonBlank("xqj", "XQJ", "xqjmc"))
-            val jcs = o.firstNonBlank("jcs", "JCS", "jc", "jcor")
-            val range = parseSectionRange(jcs) ?: continue
-            if (day !in 1..7) continue
-
-            val teacher = o.firstNonBlank("xm", "XM", "jsxm", "skjs")
-            val location = o.firstNonBlank("cdmc", "CDMC", "jxdd", "xqmc")
-            val zcd = o.firstNonBlank("zcd", "ZCD", "zcmc")
-            val credit = o.firstNonBlank("xf", "XF")
-
-            result.add(
-                Course(
-                    name = cleanCourseName(name),
-                    teacher = cleanField(teacher),
-                    location = cleanField(location),
-                    dayOfWeek = day,
-                    startSection = range.first.coerceIn(1, 12),
-                    endSection = range.second.coerceIn(range.first.coerceIn(1, 12), 12),
-                    weeks = WeekParser.parseWeeks(zcd),
-                    credit = credit
-                )
-            )
-        }
-        return result
-    }
-
-    /** Parses app's own JSON or generic/DOM-extracted course objects. */
-    private fun parseGenericJsonArray(arr: JsonArray): List<Course> {
-        val result = mutableListOf<Course>()
-        for (el in arr) {
-            if (!el.isJsonObject) continue
-            val o = el.asJsonObject
-            val name = o.firstNonBlank("name", "courseName", "kcmc", "KCM", "title")
-            if (name.isBlank()) continue
-
-            val day = parseDayOfWeek(o.firstNonBlank("dayOfWeek", "day", "xqj", "SKXQ", "weekday"))
-            val startSec = o.optInt("startSection").takeIf { it > 0 }
-                ?: o.optInt("startNode").takeIf { it > 0 }
-                ?: parseSectionRange(o.firstNonBlank("sections", "jcs"))?.first
-                ?: continue
-            val step = o.optInt("step").takeIf { it > 0 }
-            val endSec = o.optInt("endSection").takeIf { it >= startSec }
-                ?: step?.let { startSec + it - 1 }
-                ?: parseSectionRange(o.firstNonBlank("sections", "jcs"))?.second
-                ?: startSec
-
-            if (day !in 1..7) continue
-
-            val weeksList: List<Int> = when {
-                o.has("weeks") && o.get("weeks").isJsonArray -> {
-                    o.getAsJsonArray("weeks").mapNotNull { it.asIntOrNull() }.filter { it in 1..25 }
-                        .ifEmpty { (1..16).toList() }
-                }
-                else -> WeekParser.parseWeeks(
-                    o.firstNonBlank("weeks", "weeksText", "zcd", "zcmc", "weekRange")
-                )
-            }
-
-            result.add(
-                Course(
-                    name = cleanCourseName(name),
-                    teacher = cleanField(o.firstNonBlank("teacher", "xm", "SKJS")),
-                    location = cleanField(o.firstNonBlank("location", "room", "cdmc", "JASMC")),
-                    dayOfWeek = day,
-                    startSection = startSec.coerceIn(1, 12),
-                    endSection = endSec.coerceIn(startSec.coerceIn(1, 12), 12),
-                    weeks = weeksList,
-                    colorIndex = o.optInt("colorIndex", -1).let { if (it in 0..9) it else -1 },
-                    note = o.firstNonBlank("note", "remark"),
-                    credit = o.firstNonBlank("credit", "xf")
-                )
-            )
-        }
-        return result
+        Course(
+            name = cleanCourseName(name),
+            teacher = cleanField(o.firstNonBlank("teacher", "SKJS", "JSM", "JSXM", "XM", "skjs", "xm", "jsxm")),
+            location = cleanField(o.firstNonBlank("location", "room", "JASMC", "JXDD", "SKDD", "CDMC", "jasmc", "cdmc", "jxdd", "xqmc")),
+            dayOfWeek = day,
+            startSection = start,
+            endSection = end.coerceIn(start, 12),
+            weeks = weeks,
+            colorIndex = o.optInt("colorIndex", -1).takeIf { it in 0..9 } ?: -1,
+            note = o.firstNonBlank("note", "remark"),
+            credit = o.firstNonBlank("credit", "XF", "xf")
+        )
     }
 
     // =========================================================================
@@ -557,12 +457,15 @@ object EduScheduleParser {
             val end = node.attr("data-jsjc").ifBlank { node.attr("jsjc") }.toIntOrNull()
             if (day in 1..7 && start != null) {
                 val lines = extractCleanLines(node)
+                val weekField = sequenceOf("data-skzc", "skzc", "data-zcmc", "zcmc")
+                    .map(node::attr).firstOrNull { it.isNotBlank() }
                 courses.addAll(
                     parseCourseBlockLines(
                         lines = lines,
                         defaultDay = day,
                         defaultStart = start,
-                        defaultSpan = ((end ?: start) - start + 1).coerceAtLeast(1)
+                        defaultSpan = ((end ?: start) - start + 1).coerceAtLeast(1),
+                        weekField = weekField
                     )
                 )
             }
@@ -620,8 +523,8 @@ object EduScheduleParser {
                     while (occupied[rIdx to col] == true) {
                         col++
                     }
-                    val rowspan = cell.attr("rowspan").toIntOrNull()?.coerceAtLeast(1) ?: 1
-                    val colspan = cell.attr("colspan").toIntOrNull()?.coerceAtLeast(1) ?: 1
+                    val rowspan = cell.attr("rowspan").toIntOrNull()?.coerceIn(1, 12) ?: 1
+                    val colspan = cell.attr("colspan").toIntOrNull()?.coerceIn(1, 32) ?: 1
                     for (dr in 0 until rowspan) {
                         for (dc in 0 until colspan) {
                             occupied[(rIdx + dr) to (col + dc)] = true
@@ -676,8 +579,11 @@ object EduScheduleParser {
         defaultSpan: Int
     ): List<Course> {
         // 强智 often has `.kbcontent` (detailed) alongside `.kbcontent1` (abbreviated) inside the same <td>!
-        val qzDetailed = td.select("div.kbcontent")
-        val targetElement = if (qzDetailed.isNotEmpty()) qzDetailed.first()!! else td
+        val qzDetailed = td.select("div.kbcontent").filterNot { it === td }
+        if (qzDetailed.size > 1) {
+            return qzDetailed.flatMap { parseMultiCourseCell(it, day, defaultStart, defaultSpan) }
+        }
+        val targetElement = qzDetailed.firstOrNull() ?: td
 
         // Split by <hr> or 5+ dashes ("---------------------") used by 强智/老正方 for multiple courses in one cell
         val rawHtml = targetElement.html()
@@ -702,6 +608,13 @@ object EduScheduleParser {
         return courses
     }
 
+    private const val WEEK_RANGE = """第?\s*\d{1,2}(?:\s*[-~至到—–]\s*\d{1,2})?"""
+    private val weekPattern = Regex(
+        """(?<!\d)(?:$WEEK_RANGE\s*[,、;]\s*){0,24}$WEEK_RANGE\s*(?:周\s*(?:\([单双]周?\)|[单双])?|[单双]周|\([单双]周?\))"""
+    )
+    private val sectionInTextPattern =
+        Regex("""[(\[]?第?(\d{1,2})(?:\s*[-~至到—–]\s*(\d{1,2}))?节[)\]]?""")
+
     /**
      * Heuristically extracts course name, teacher, location, weeks, and section override
      * from lines of a single course block inside an academic timetable cell.
@@ -710,7 +623,8 @@ object EduScheduleParser {
         lines: List<String>,
         defaultDay: Int,
         defaultStart: Int,
-        defaultSpan: Int
+        defaultSpan: Int,
+        weekField: String? = null
     ): List<Course> {
         if (lines.isEmpty()) return emptyList()
 
@@ -725,25 +639,29 @@ object EduScheduleParser {
 
         var teacher = ""
         var location = ""
-        var weeksText = ""
+        val weekParts = mutableListOf<String>()
         var startSec = defaultStart
         var endSec = (defaultStart + defaultSpan - 1).coerceAtLeast(defaultStart)
 
-        val weekPattern = Regex("""(?:\(?第?\d+(?:[-~至]\d+)?(?:,\d+(?:[-~至]\d+)?)*周(?:\([单双]\)|[单双])?\)?|\d+-\d+\([单双]?周?\))""")
-        val sectionInTextPattern = Regex("""[\(\[（]?(\d{1,2})[-~至](\d{1,2})节[\)\]）]?""")
-
-        val rest = cleaned.drop(1)
-        for (line in rest) {
+        for (rawLine in cleaned.drop(1)) {
+            val normalized = java.text.Normalizer.normalize(rawLine, java.text.Normalizer.Form.NFKC)
             // Check section override inside text e.g. "(1-2节)" or "[01-02节]"
-            sectionInTextPattern.find(line)?.let { m ->
+            sectionInTextPattern.find(normalized)?.let { m ->
                 val s = m.groupValues[1].toIntOrNull()
-                val e = m.groupValues[2].toIntOrNull()
+                val e = m.groupValues[2].toIntOrNull() ?: s
                 if (s != null && e != null && s in 1..12 && e in s..12) {
                     startSec = s
                     endSec = e
                 }
             }
 
+            val line = normalized.replace(sectionInTextPattern, "").trim()
+            if (line.isBlank()) continue
+            if (line == "单周" || line == "双周") {
+                if (weekParts.isEmpty()) weekParts.add(line)
+                else weekParts[weekParts.lastIndex] += "($line)"
+                continue
+            }
             // Explicit prefixed lines (e.g. "教师：张伟", "地点：西园A302", "周次：1-16周")
             when {
                 line.startsWith("教师") || line.startsWith("老师") || line.startsWith("任课") -> {
@@ -755,20 +673,21 @@ object EduScheduleParser {
                     continue
                 }
                 line.startsWith("周次") || line.startsWith("上课周") -> {
-                    weeksText = line.substringAfter("：").substringAfter(":").trim()
+                    val field = line.substringAfter(":").trim()
+                    val expressions = weekPattern.findAll(field).map { it.value }.toList()
+                    weekParts.addAll(expressions.ifEmpty { listOf(field) })
                     continue
                 }
             }
 
             // Match week expressions
-            val wm = weekPattern.find(line)
-            if (wm != null && weeksText.isBlank()) {
-                weeksText = wm.value
+            val expressions = weekPattern.findAll(line).map { it.value }.toList()
+            if (expressions.isNotEmpty()) {
+                weekParts.addAll(expressions)
                 // Remainder of this line might contain room or teacher (e.g. "1-16周 西园A302")
-                val leftover = line.replace(wm.value, "")
-                    .replace(sectionInTextPattern, "")
+                val leftover = line.replace(weekPattern, "")
                     .replace(Regex("""周[一二三四五六日天]"""), "")
-                    .trim(' ', '/', ',', '，', '(', ')', '（', '）', '[', ']')
+                    .trim(' ', '/', ',', '、', ';', '(', ')', '[', ']')
                 if (leftover.isNotBlank()) {
                     if (looksLikeLocation(leftover) && location.isBlank()) {
                         location = leftover
@@ -793,13 +712,14 @@ object EduScheduleParser {
 
         return listOf(
             Course(
+                colorIndex = -1,
                 name = name,
                 teacher = cleanField(teacher),
                 location = cleanField(location),
                 dayOfWeek = defaultDay.coerceIn(1, 7),
                 startSection = startSec.coerceIn(1, 12),
                 endSection = endSec.coerceIn(startSec.coerceIn(1, 12), 12),
-                weeks = WeekParser.parseWeeks(weeksText)
+                weeks = WeekParser.parseWeeks(weekField ?: weekParts.joinToString(","))
             )
         )
     }
@@ -847,6 +767,7 @@ object EduScheduleParser {
                     } else {
                         result.add(
                             Course(
+                                colorIndex = -1,
                                 name = cleanCourseName(rawName),
                                 teacher = cleanField(teacher),
                                 location = cleanField(room),
@@ -862,6 +783,7 @@ object EduScheduleParser {
                 }
                 result.add(
                     Course(
+                        colorIndex = -1,
                         name = cleanCourseName(rawName),
                         teacher = cleanField(teacher),
                         location = cleanField(room),
@@ -880,49 +802,63 @@ object EduScheduleParser {
     // 4. ICS & CSV / TEXT PARSERS
     // =========================================================================
 
-    private fun parseIcs(text: String): List<Course> {
-        val result = mutableListOf<Course>()
-        val events = text.split("BEGIN:VEVENT").drop(1)
-        for (ev in events) {
+    private fun parseIcs(text: String, activeStart: String?): ParseResult {
+        data class Event(val date: Calendar, val declaredWeek: Int?, val course: Course)
+
+        val events = mutableListOf<Event>()
+        val unfolded = text.replace(Regex("""\r?\n[ \t]"""), "")
+        for (ev in unfolded.split("BEGIN:VEVENT").drop(1)) {
             val block = ev.substringBefore("END:VEVENT")
             val summary = Regex("""SUMMARY[^:]*:(.*)""").find(block)?.groupValues?.get(1)?.trim() ?: continue
             val location = Regex("""LOCATION[^:]*:(.*)""").find(block)?.groupValues?.get(1)?.trim().orEmpty()
             val desc = Regex("""DESCRIPTION[^:]*:(.*)""").find(block)?.groupValues?.get(1)?.trim().orEmpty()
             val dtStart = Regex("""DTSTART[^:]*:(\d{8})T(\d{4})""").find(block) ?: continue
             val dtEnd = Regex("""DTEND[^:]*:(\d{8})T(\d{4})""").find(block)
+            val date = dtStart.groupValues[1]
+            val cal = ScheduleDateUtils.parseDate(date.take(4) + "-" + date.substring(4, 6) + "-" + date.takeLast(2))
+                ?: continue
 
-            val dateStr = dtStart.groupValues[1]
             val startHm = dtStart.groupValues[2]
             val endHm = dtEnd?.groupValues?.get(2) ?: startHm
+            val startMin = startHm.take(2).toInt() * 60 + startHm.takeLast(2).toInt()
+            val endMin = endHm.take(2).toInt() * 60 + endHm.takeLast(2).toInt()
 
-            val cal = java.util.Calendar.getInstance().apply {
-                set(
-                    dateStr.substring(0, 4).toInt(),
-                    dateStr.substring(4, 6).toInt() - 1,
-                    dateStr.substring(6, 8).toInt()
-                )
-            }
-            val dow = cal.get(java.util.Calendar.DAY_OF_WEEK).let { if (it == java.util.Calendar.SUNDAY) 7 else it - 1 }
-            val startMin = startHm.substring(0, 2).toInt() * 60 + startHm.substring(2, 4).toInt()
-            val endMin = endHm.substring(0, 2).toInt() * 60 + endHm.substring(2, 4).toInt()
-
-            val startSec = approximateSection(startMin)
-            val endSec = approximateSection((endMin - 20).coerceAtLeast(startMin)).coerceAtLeast(startSec)
+            // Own exports carry the exact teaching week and period, even with custom bell times.
+            val week = Regex("""第(\d{1,2})周""").find(desc)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 1..25 }
+            val sections = sectionInTextPattern.find(desc)?.value?.let(::parseSectionRange)
+            val startSec = sections?.first ?: approximateSection(startMin)
+            val endSec = sections?.second ?: approximateSection((endMin - 20).coerceAtLeast(startMin)).coerceAtLeast(startSec)
             val teacher = Regex("""教师[:：]\s*([^\s\\,]+)""").find(desc)?.groupValues?.get(1).orEmpty()
-
-            result.add(
-                Course(
-                    name = cleanCourseName(summary),
-                    teacher = cleanField(teacher),
-                    location = cleanField(location),
-                    dayOfWeek = dow,
-                    startSection = startSec,
-                    endSection = endSec,
-                    weeks = (1..16).toList()
-                )
+            val course = Course(
+                colorIndex = -1,
+                name = cleanCourseName(summary),
+                teacher = cleanField(teacher),
+                location = cleanField(location),
+                dayOfWeek = ScheduleDateUtils.todayDayOfWeek(cal),
+                startSection = startSec,
+                endSection = endSec,
+                weeks = emptyList()
             )
+            events.add(Event(cal, week, course))
         }
-        return result
+
+        val type = "ICS 日历文件"
+        val earliest = events.minByOrNull { it.date } ?: return ParseResult(emptyList(), type)
+        val explicitStart = events.firstNotNullOfOrNull { event ->
+            event.declaredWeek?.let { ScheduleDateUtils.startForCurrentWeek(it, event.date) }
+        }
+        val compatibleStart = activeStart?.let(ScheduleDateUtils::firstMonday)?.takeIf { start ->
+            events.all { ScheduleDateUtils.teachingWeek(start, 25, it.date).inTerm }
+        }
+        val start = explicitStart ?: compatibleStart ?: ScheduleDateUtils.formatDate(ScheduleDateUtils.toMonday(earliest.date))
+        val courses = events.map { event ->
+            val week = ScheduleDateUtils.teachingWeek(start, 25, event.date)
+            if (!week.inTerm || (event.declaredWeek != null && event.declaredWeek != week.number)) {
+                return ParseResult(emptyList(), type, "日历中的课程跨学期或周次与日期不符，请分学期导出后重试。")
+            }
+            event.course.copy(weeks = listOf(week.number))
+        }
+        return ParseResult(normalizeAndColorize(courses), type, detectedStartDate = start)
     }
 
     /**
@@ -935,10 +871,10 @@ object EduScheduleParser {
         val result = mutableListOf<Course>()
 
         for ((idx, line) in lines.withIndex()) {
-            val cols = line.split(',', '，', '\t').map { it.trim().trim('"') }
+            val cols = splitCsvRow(line)
             if (cols.size < 3) continue
             // Skip header row
-            if (idx == 0 && (cols[0].contains("课程") || cols[0].equals("name", ignoreCase = true))) continue
+            if (idx == 0 && (cols[0] in listOf("课程", "课程名", "课程名称") || cols[0].equals("name", true))) continue
 
             val name = cleanCourseName(cols[0])
             if (name.isBlank()) continue
@@ -949,9 +885,8 @@ object EduScheduleParser {
             val rangeCol = parseSectionRange(cols[2])
             val startSec: Int
             val endSec: Int
-            var nextIdx: Int
-            if (cols[2].contains("-") || cols[2].contains("~")) {
-                if (rangeCol == null) continue
+            val nextIdx: Int
+            if (rangeCol != null && rangeCol.first != rangeCol.second) {
                 startSec = rangeCol.first
                 endSec = rangeCol.second
                 nextIdx = 3
@@ -967,18 +902,21 @@ object EduScheduleParser {
                 }
             }
 
+            if (startSec !in 1..12) continue
             val teacher = cols.getOrNull(nextIdx).orEmpty()
             val location = cols.getOrNull(nextIdx + 1).orEmpty()
-            val weeksStr = cols.getOrNull(nextIdx + 2).orEmpty()
+            // Unquoted comma-separated week lists also occur in pasted spreadsheet rows.
+            val weeksStr = cols.drop(nextIdx + 2).joinToString(",")
 
             result.add(
                 Course(
+                    colorIndex = -1,
                     name = name,
                     teacher = cleanField(teacher),
                     location = cleanField(location),
                     dayOfWeek = day,
-                    startSection = startSec.coerceIn(1, 12),
-                    endSection = endSec.coerceIn(startSec.coerceIn(1, 12), 12),
+                    startSection = startSec,
+                    endSection = endSec,
                     weeks = WeekParser.parseWeeks(weeksStr)
                 )
             )
@@ -986,23 +924,40 @@ object EduScheduleParser {
         return result
     }
 
-    // =========================================================================
-    // HELPERS
-    // =========================================================================
-
-    private fun normalizeAndColorize(rawCourses: List<Course>): List<Course> {
-        // Deduplicate by (name, dayOfWeek, startSection, endSection, location, weeks)
-        val unique = LinkedHashMap<String, Course>()
-        for (c in rawCourses) {
-            val key = "${c.name}|${c.dayOfWeek}|${c.startSection}|${c.endSection}|${c.location}|${c.weeks.joinToString(",")}"
-            if (!unique.containsKey(key)) {
-                unique[key] = c
+    private fun splitCsvRow(line: String): List<String> {
+        if ('\t' in line) return line.split('\t').map { it.trim().trim('"') }
+        val result = mutableListOf<String>()
+        val value = StringBuilder()
+        var quoted = false
+        var i = 0
+        while (i < line.length) {
+            val char = line[i++]
+            when {
+                char == '"' && quoted && line.getOrNull(i) == '"' -> {
+                    value.append('"')
+                    i++
+                }
+                char == '"' -> quoted = !quoted
+                !quoted && (char == ',' || char == '，') -> {
+                    result.add(value.toString().trim())
+                    value.clear()
+                }
+                else -> value.append(char)
             }
         }
+        result.add(value.toString().trim())
+        return result
+    }
+
+    private fun normalizeAndColorize(rawCourses: List<Course>): List<Course> {
+        // Rows split over different weeks describe one session only if all its details agree.
+        val sessions = rawCourses.filter { it.weeks.isNotEmpty() }
+            .groupBy { it.copy(id = "", weeks = emptyList()) }
         // Assign deterministic harmonious colorIndex per course name
         val nameColorMap = mutableMapOf<String, Int>()
         var nextColor = 0
-        return unique.values.map { course ->
+        return sessions.values.map { rows ->
+            val course = rows.first()
             val color = if (course.colorIndex in 0..9) {
                 nameColorMap.putIfAbsent(course.name, course.colorIndex)
                 course.colorIndex
@@ -1013,7 +968,7 @@ object EduScheduleParser {
                     assigned
                 }
             }
-            course.copy(colorIndex = color)
+            course.copy(colorIndex = color, weeks = rows.flatMap { it.weeks }.distinct().sorted())
         }.sortedWith(compareBy({ it.dayOfWeek }, { it.startSection }, { it.name }))
     }
 
@@ -1048,19 +1003,25 @@ object EduScheduleParser {
     }
 
     private fun parseSectionRange(raw: String): Pair<Int, Int>? {
-        val cleaned = raw.trim()
-        val m = Regex("""(\d{1,2})\s*[-~至,]\s*(\d{1,2})""").find(cleaned)
-        if (m != null) {
-            val a = m.groupValues[1].toIntOrNull() ?: return null
-            val b = m.groupValues[2].toIntOrNull() ?: return null
-            return minOf(a, b) to maxOf(a, b)
+        if (raw.isBlank()) return null
+        val value = WeekParser.normalize(raw).removeSuffix("节")
+        val numbers = when {
+            value.length in 4..24 && value.length % 2 == 0 && value.all(Char::isDigit) ->
+                value.chunked(2).map { it.toInt() }
+            ',' in value -> value.split(',').map { it.toIntOrNull() ?: return null }
+            else -> {
+                val match = Regex("""(?<!\d)(\d{1,2})(?:-(\d{1,2}))?(?!\d)""").find(value) ?: return null
+                val first = match.groupValues[1].toInt()
+                listOf(first, match.groupValues[2].toIntOrNull() ?: first)
+            }
         }
-        val single = Regex("""(\d{1,2})""").find(cleaned)?.groupValues?.get(1)?.toIntOrNull()
-        return single?.let { it to it }
+        if (numbers.any { it !in 1..12 }) return null
+        return numbers.min() to numbers.max()
     }
 
     private fun parseSectionLabel(raw: String): Pair<Int, Int>? {
         val s = raw.trim()
+        parseSectionRange(s)?.let { if (it.first != it.second) return it }
         if (s.contains("第一大节") || s.contains("第1大节") || s.contains("一二节") || s.contains("1-2") || s.contains("0102")) return 1 to 2
         if (s.contains("第二大节") || s.contains("第2大节") || s.contains("三四节") || s.contains("3-4") || s.contains("0304")) return 3 to 4
         if (s.contains("第三大节") || s.contains("第3大节") || s.contains("五六节") || s.contains("5-6") || s.contains("0506")) return 5 to 6
@@ -1146,16 +1107,24 @@ object EduScheduleParser {
         }
     }
 
+    private fun JsonObject.startDate(): String? {
+        val value = firstNonBlank("semesterStartDate", "XQKSRQ").substringBefore(" ").substringBefore("T")
+        val date = if (value.length == 8 && value.all(Char::isDigit)) {
+            value.take(4) + "-" + value.substring(4, 6) + "-" + value.takeLast(2)
+        } else value.replace('/', '-')
+        return ScheduleDateUtils.parseDate(date)?.let(ScheduleDateUtils::formatDate)
+    }
+
+    private fun JsonObject.optArray(key: String): JsonArray? =
+        get(key)?.takeIf { it.isJsonArray }?.asJsonArray
+
     private fun JsonObject.optString(key: String): String {
         val el = get(key) ?: return ""
-        return if (el.isJsonNull) "" else try { el.asString } catch (_: Exception) { el.toString() }
+        return if (el.isJsonPrimitive) el.asString else ""
     }
 
     private fun JsonObject.optInt(key: String, default: Int = 0): Int {
-        val el = get(key) ?: return default
-        return if (el.isJsonNull) default else try { el.asInt } catch (_: Exception) {
-            el.asString.toIntOrNull() ?: default
-        }
+        return get(key)?.asIntOrNull() ?: default
     }
 
     private fun JsonObject.optObject(key: String): JsonObject? {
